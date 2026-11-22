@@ -102,7 +102,7 @@ output.json
 ._*
 
 # Custom folder icons
-Icon
+Icon
 
 # Volume root files
 .DocumentRevisions-V100
@@ -226,3 +226,7 @@ playground.xcworkspace
 *.moved-aside
 *.xcuserstate
 *.xcscmblueprint
+
+# 로컬 레퍼런스
+**/레퍼런스/뱀서 분석/
+**/레퍼런스/Arenago 분석/
