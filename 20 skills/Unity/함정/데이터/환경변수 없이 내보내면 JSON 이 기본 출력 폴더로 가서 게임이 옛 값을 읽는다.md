@@ -28,4 +28,4 @@ tags: [계통/데이터, 계통/도구]
 | Bash 에서 돌릴 때 | `JSON_OUTPUT_PATH="<게임 데이터 폴더>/" node <내보내기 스크립트>.js all` |
 | 기본 출력 폴더 | `.gitignore` 에 들어 있으면 git 에도 안 보인다 |
 
-구현 예: [[DG 환경변수 없이 내보내면 JSON 이 jsondata 로 가서 게임이 옛 값을 읽는다]]
+구현 예: [[CD 환경변수 없이 내보내면 JSON 이 jsondata 로 가서 게임이 옛 값을 읽는다]]

@@ -1,4 +1,4 @@
-# DragonGirls
+# CuteDragon
 
 장르: [[슈팅]], [[로그라이크]]
 

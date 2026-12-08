@@ -29,4 +29,4 @@ tags: [계통/검증, 계통/빌드]
 
 관련: [[검증]]
 
-구현 예: [[DG 봇 배속을 안 되돌리면 timeScale 이 TimeManager 에 저장돼 빌드까지 빨라진다]]
+구현 예: [[CD 봇 배속을 안 되돌리면 timeScale 이 TimeManager 에 저장돼 빌드까지 빨라진다]]

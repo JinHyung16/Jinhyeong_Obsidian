@@ -231,12 +231,12 @@ playground.xcworkspace
 **/레퍼런스/뱀서 분석/
 **/레퍼런스/Arenago 분석/
 
-# DragonGirls 내부 자료 (로컬 전용)
-10 프로젝트/DragonGirls/*
-!10 프로젝트/DragonGirls/AGENTS.md
-!10 프로젝트/DragonGirls/CLAUDE.md
-!10 프로젝트/DragonGirls/DragonGirls.md
-!10 프로젝트/DragonGirls/DragonGirls 경로.md
+# CuteDragon 내부 자료 (로컬 전용)
+10 프로젝트/CuteDragon/*
+!10 프로젝트/CuteDragon/AGENTS.md
+!10 프로젝트/CuteDragon/CLAUDE.md
+!10 프로젝트/CuteDragon/CuteDragon.md
+!10 프로젝트/CuteDragon/CuteDragon 경로.md
 
 # 옵시디언 창 상태
 **/.obsidian/workspace.json
