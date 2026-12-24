@@ -1,0 +1,362 @@
+#if UNITY_EDITOR
+using System.Collections;
+using System.IO;
+using UnityEngine;
+
+public partial class ChickenGame
+{
+    public static bool botStop;
+    public static string botLine = "";
+    private float botX, botThink, botGame;
+
+    public void BotRun(int skill, int from, int to, string path, int maxTries, int steps, float mult)
+    {
+        botStop = false;
+        Application.targetFrameRate = -1;
+        QualitySettings.vSyncCount = 0;
+        Time.captureDeltaTime = 1f / 30f;
+        StartCoroutine(BotLoop(skill, from, to, path, maxTries, steps, mult));
+    }
+
+    private void BotSpend()
+    {
+        for (int guard = 0; guard < 200; guard++)
+        {
+            int low = save.house <= save.feeder ? 0 : 1;
+            int level = low == 0 ? save.house : save.feeder;
+            if (level >= Economy.MaxLevel || save.gold * 0.7f < Economy.UpgradeCost(level)) break;
+            Upgrade(low);
+        }
+        if (save.nest < Economy.MaxLevel && save.gold > Economy.UpgradeCost(save.nest) * 3) Upgrade(2);
+        var next = Data.Chickens.Find(c => !save.chickenIds.Contains(c.Id));
+        if (next != null && save.gold > next.Price * 1.5f) { save.gold -= next.Price; save.chickenIds.Add(next.Id); }
+        Gear.MergeAll(save);
+        Gear.UpgradeAll(save);
+    }
+
+    public void BotProbe(int skill, int step, int tries, string path, int steps)
+    {
+        botStop = false;
+        Application.targetFrameRate = -1;
+        QualitySettings.vSyncCount = 0;
+        Time.captureDeltaTime = 1f / 30f;
+        StartCoroutine(BotProbeLoop(skill, step, tries, path, steps));
+    }
+
+    private IEnumerator BotProbeLoop(int skill, int step, int tries, string path, int steps)
+    {
+        var levels = File.ReadAllLines("Temp/levels.csv");
+        for (int s = step; s <= 100 && !botStop; s += step)
+        {
+            int wins = 0; float time = 0f, waves = 0f, lives = 0f; int foesMax = 0;
+            for (int n = 0; n < tries; n++)
+            {
+                var row = levels[s - 1].Split(',');
+                save = new Economy.Save { stage = s, house = int.Parse(row[1]), feeder = int.Parse(row[2]), stamina = 1000 };
+                Gear.Fill(save);
+                for (int i = 0; i < save.gearLevels.Count; i++) { save.gearLevels[i] = Mathf.Max(1, int.Parse(row[3])); int g = Mathf.Min(4, s / 20); if (g > 0) Gear.AddCore(save, i, g); }
+                selectedStage = s;
+                botGame = 0f;
+                StartBattle();
+                while (state != State.Result)
+                {
+                    for (int i = 0; i < steps && state != State.Result; i++) { BotStep(skill); Update(); botGame += Time.deltaTime; foesMax = Mathf.Max(foesMax, foes.Count); if (botGame > 900f) EndBattle(false); }
+                    yield return null;
+                }
+                if (won) wins++; else waves += wave;
+                time += botGame; lives += Mathf.Max(0, life);
+                GoTo(State.Farm);
+                yield return null;
+            }
+            File.AppendAllText(path, $"{Economy.StageLabel(s)} style{Data.Stages[s - 1].Style} win {wins}/{tries} failwave {(wins < tries ? waves / (tries - wins) : 0f):0.0}/{Data.Stages[s - 1].Waves} life {lives / tries:0.0} time {time / tries:0} foes {foesMax}\n");
+        }
+        File.AppendAllText(path, "end\n");
+    }
+
+    private IEnumerator BotLoop(int skill, int from, int to, string path, int maxTries, int steps, float mult)
+    {
+        int[] tries = new int[Data.Stages.Count + 1];
+        int total = 0;
+        float hold = 0f;
+        save.blessed = false;
+        GoTo(State.Farm);
+        while (!botStop && save.stage <= to && tries[save.stage] < maxTries && !(save.cleared && save.stage == Economy.MaxStage))
+        {
+            int s = save.stage;
+            save.stamina = 1000;
+            selectedStage = s;
+            tries[s]++;
+            total++;
+            botGame = 0f;
+            StartBattle();
+            int maxFoes = 0, maxFx = 0;
+            while (state != State.Result)
+            {
+                for (int i = 0; i < steps && state != State.Result; i++)
+                {
+                    BotStep(skill);
+                    Update();
+                    botGame += Time.deltaTime;
+                    if (foes.Count > maxFoes) maxFoes = foes.Count;
+                    if (casts.Count > maxFx) maxFx = casts.Count;
+                    if (botGame > 900f) { EndBattle(false); }
+                }
+                yield return null;
+            }
+            botLine = $"{s},{tries[s]},{(won ? 1 : 0)},wave{wave},life{life}/{maxLife},{botGame:0}s,h{save.house}f{save.feeder}n{save.nest}c{save.chickenIds.Count}g{save.gearLevels[0]},+{earned},foes{maxFoes},casts{maxFx},{build.Summary()}";
+            File.AppendAllText(path, botLine + "\n");
+            hold += 1f;
+            if (hold % 8 == 0) { save.gold += Economy.IncomePerMinute(save) * 480; save.gold += (int)(Economy.AdGold(save) * mult); }
+            BotSpend();
+            GoTo(State.Farm);
+            yield return null;
+        }
+        File.AppendAllText(path, $"end stage {save.stage} battles {total} cleared {save.cleared}\n");
+        Time.captureDeltaTime = 0f;
+        Application.targetFrameRate = 60;
+    }
+
+    public void BotShow(string[] shots)
+    {
+        QualitySettings.vSyncCount = 0;
+        Time.captureDeltaTime = 1f / 30f;
+        StartCoroutine(BotShowLoop(shots));
+    }
+
+    private IEnumerator BotShowLoop(string[] shots)
+    {
+        var levels = File.ReadAllLines("Temp/levels.csv");
+        foreach (string shot in shots)
+        {
+            int s = int.Parse(shot.Split(':')[0]); float at = float.Parse(shot.Split(':')[1]);
+            var row = levels[s - 1].Split(',');
+            save = new Economy.Save { stage = s, house = int.Parse(row[1]), feeder = int.Parse(row[2]), stamina = 1000, collectedAt = Economy.Now };
+            Gear.Fill(save);
+            selectedStage = s;
+            StartBattle();
+            life = maxLife = 50;
+            botGame = 0f;
+            while (botGame < at && state != State.Result) { BotStep(1); botGame += Time.deltaTime; yield return null; }
+            ScreenCapture.CaptureScreenshot($"Temp/w_{s}.png");
+            yield return null;
+            yield return null;
+            GoTo(State.Farm);
+        }
+        Time.captureDeltaTime = 0f;
+        File.WriteAllText("Temp/w_done", "1");
+    }
+
+    public void BotDungeon(int skill, string path, int steps)
+    {
+        botStop = false;
+        Application.targetFrameRate = -1;
+        QualitySettings.vSyncCount = 0;
+        Time.captureDeltaTime = 1f / 30f;
+        StartCoroutine(BotDungeonLoop(skill, path, steps));
+    }
+
+    private IEnumerator BotDungeonLoop(int skill, string path, int steps)
+    {
+        var levels = File.ReadAllLines("Temp/levels.csv");
+        foreach (int s in new[] { 5, 12, 25, 50, 75, 100 })
+            for (int d = 0; d < 3; d++)
+                for (int n = 0; n < 2; n++)
+                {
+                    var row = levels[s - 1].Split(',');
+                    save = new Economy.Save { stage = s, house = int.Parse(row[1]), feeder = int.Parse(row[2]), stamina = 1000 };
+                    Gear.Fill(save);
+                    for (int i = 0; i < save.gearLevels.Count; i++) { save.gearLevels[i] = Mathf.Max(1, int.Parse(row[3])); int g = Mathf.Min(4, s / 20); if (g > 0) Gear.AddCore(save, i, g); }
+                    StartDungeon(d);
+                    while (state != State.Result)
+                    {
+                        for (int i = 0; i < steps && state != State.Result; i++) { BotStep(skill); Update(); }
+                        yield return null;
+                    }
+                    File.AppendAllText(path, $"stage{s} {dungeon.Kind} score {score:0} tier {tier} clock {clock:0}\n");
+                    dungeon = null;
+                    GoTo(State.Farm);
+                    yield return null;
+                }
+        File.AppendAllText(path, "end\n");
+    }
+
+    private void BotStep(int skill)
+    {
+        if (state == State.Cards)
+        {
+            int pick = Random.Range(0, offer.Count);
+            if (skill > 0)
+                for (int i = 0; i < offer.Count; i++)
+                    if (offer[i].FirstIngredientId != 0) pick = i;
+            if (skill > 1 && offer[pick].FirstIngredientId == 0)
+                for (int i = 0; i < offer.Count; i++)
+                    if (Data.Combos.Exists(c => c.FirstIngredientId == offer[i].Id && build.levels.ContainsKey(c.SecondIngredientId) || c.SecondIngredientId == offer[i].Id && build.levels.ContainsKey(c.FirstIngredientId))) pick = i;
+            Pick(offer[pick]);
+            return;
+        }
+        if (state == State.Revive) { EndBattle(false); return; }
+        if (state != State.Battle) return;
+        botThink -= Time.deltaTime;
+        if (botThink <= 0f)
+        {
+            botThink = skill == 0 ? 0.9f : skill == 1 ? 0.45f : 0.15f;
+            Body low = null;
+            foreach (var f in foes) if (f.hp > 0f && (low == null || f.t.position.y < low.t.position.y)) low = f;
+            botX = low == null ? 0f : low.t.position.x + Random.Range(-1f, 1f) * (skill == 0 ? 0.9f : skill == 1 ? 0.45f : 0.15f);
+        }
+        var p = player.position;
+        p.x = Mathf.Clamp(Mathf.MoveTowards(p.x, botX, (skill == 0 ? 3f : skill == 1 ? 5f : 8f) * Time.deltaTime), -halfW + 0.5f, halfW - 0.5f);
+        player.position = p;
+    }
+
+    public void BotFx(string[] specs, float mult)
+    {
+        QualitySettings.vSyncCount = 0;
+        Time.captureDeltaTime = 1f / 30f;
+        Application.targetFrameRate = -1;
+        StartCoroutine(BotFxLoop(specs, mult));
+    }
+
+    private IEnumerator BotFxLoop(string[] specs, float mult)
+    {
+        foreach (string spec in specs)
+        {
+            var part = spec.Split(':');
+            int s = int.Parse(part[0]);
+            save = new Economy.Save { stage = s, house = 5, feeder = 5, stamina = 1000, collectedAt = Economy.Now };
+            Gear.Fill(save);
+            selectedStage = s;
+            StartBattle();
+            life = maxLife = 50;
+            foreach (string id in part[1].Split('+'))
+                if (id.StartsWith("c")) { var combo = Data.Combos.Find(x => x.Id == int.Parse(id.Substring(1))); build.levels[combo.FirstIngredientId] = 2; build.levels[combo.SecondIngredientId] = 2; build.Pick(combo); }
+                else build.Pick(Data.Ingredients.Find(x => x.Id == int.Parse(id)));
+            damage *= mult;
+            botGame = 0f;
+            int shot = 0;
+            float next = 0f;
+            bool busy = false;
+            while (botGame < 14f && shot < 4 && state != State.Result)
+            {
+                BotStep(1);
+                life = 50;
+                botGame += Time.deltaTime;
+                bool now = casts.Count > 0 || build.arms.Exists(a => a.wait > a.egg.Cooldown - 0.05f);
+                if (botGame > 4f && now && !busy) { busy = true; next = botGame + 0.1f; }
+                if (busy && botGame >= next) { ScreenCapture.CaptureScreenshot($"Temp/fx_{part[2]}_{shot++}.png"); next = botGame + 0.2f; }
+                yield return null;
+            }
+            yield return null;
+            GoTo(State.Farm);
+            yield return null;
+        }
+        Time.captureDeltaTime = 0f;
+        File.WriteAllText("Temp/fx_done", "1");
+    }
+
+    public void BotPerf(string spec) => StartCoroutine(BotPerfLoop(spec));
+
+    private IEnumerator BotPerfLoop(string spec)
+    {
+        save = new Economy.Save { stage = 95, house = 5, feeder = 5, stamina = 1000, collectedAt = Economy.Now };
+        Gear.Fill(save);
+        selectedStage = 95;
+        StartBattle();
+        build.levels.Clear();
+        foreach (string id in spec.Split('+')) { var combo = Data.Combos.Find(x => x.Id == int.Parse(id)); build.levels[combo.FirstIngredientId] = 3; build.levels[combo.SecondIngredientId] = 3; build.Pick(combo); }
+        botGame = 0f;
+        float sum = 0f, worst = 0f; int n = 0, parts = 0, batches = 0, crowd = 0, slow = 0;
+        long gc = System.GC.CollectionCount(0);
+        while (botGame < 25f && state != State.Result)
+        {
+            BotStep(1);
+            life = 50;
+            botGame += Time.deltaTime;
+            if (botGame > 4f)
+            {
+                float ms = Time.unscaledDeltaTime * 1000f;
+                sum += ms; n++; worst = Mathf.Max(worst, ms); if (ms > 16.7f) slow++;
+                if (n % 20 == 0) { int live = 0; foreach (var p in FindObjectsByType<ParticleSystem>(FindObjectsSortMode.None)) live += p.particleCount; parts = Mathf.Max(parts, live); }
+                batches = Mathf.Max(batches, UnityEditor.UnityStats.batches);
+                crowd = Mathf.Max(crowd, foes.Count);
+            }
+            yield return null;
+        }
+        File.WriteAllText("Temp/fx_perf", $"avg {sum / n:0.0}ms worst {worst:0} slow {slow}/{n} particles {parts} batches {batches} foes {crowd} gc {System.GC.CollectionCount(0) - gc}");
+    }
+
+    public void BotTour() => StartCoroutine(BotTourLoop());
+
+    private IEnumerator BotTourLoop()
+    {
+        QualitySettings.vSyncCount = 0;
+        save = new Economy.Save { stage = 60, house = 8, feeder = 8, stamina = 1000, gold = 500000, collectedAt = Economy.Now };
+        Gear.Fill(save);
+        foreach (var c in Data.Chickens) if (!save.chickenIds.Contains(c.Id)) save.chickenIds.Add(c.Id);
+        foreach (var st in new[] { State.Farm })
+        {
+            GoTo(st);
+            Refresh();
+            yield return new WaitForSecondsRealtime(1.5f);
+            ScreenCapture.CaptureScreenshot($"Temp/fx_tour{(int)st}_0.png");
+            yield return null; yield return null;
+        }
+        for (int id = 2; id <= 10; id += 1)
+        {
+            save.leaderId = id;
+            ApplyLeader();
+            GoTo(State.Farm);
+            selectedStage = id * 6 - 5;
+            StartBattle();
+            life = maxLife = 50;
+            build.Pick(Data.Ingredients.Find(x => x.Id == (id - 2) % 8 + 1));
+            for (float t = 0f; t < 4f; t += Time.deltaTime) { BotStep(1); life = 50; yield return null; }
+            ScreenCapture.CaptureScreenshot($"Temp/fx_lead{id}_0.png");
+            yield return null; yield return null;
+        }
+        File.WriteAllText("Temp/fx_done", "1");
+    }
+
+    public void BotBench(string path) => StartCoroutine(BotBenchLoop(path));
+
+    private IEnumerator BotBenchLoop(string path)
+    {
+        QualitySettings.vSyncCount = 0;
+        Application.targetFrameRate = 60;
+        Random.InitState(7);
+        save = new Economy.Save { stage = 95, house = 5, feeder = 5, stamina = 1000, collectedAt = Economy.Now };
+        Gear.Fill(save);
+        foreach (var c in Data.Chickens) if (!save.chickenIds.Contains(c.Id)) save.chickenIds.Add(c.Id);
+        GoTo(State.Farm);
+        yield return BotSample(path, "farm", 4f);
+        selectedStage = 95;
+        StartBattle();
+        build.levels.Clear();
+        foreach (int id in new[] { 1, 8, 7, 4, 10 }) { var combo = Data.Combos.Find(x => x.Id == id); build.levels[combo.FirstIngredientId] = 3; build.levels[combo.SecondIngredientId] = 3; build.Pick(combo); }
+        yield return BotSample(path, "battle1", 14f);
+        yield return BotSample(path, "battle2", 14f);
+        File.AppendAllText(path, "end\n");
+    }
+
+    private IEnumerator BotSample(string path, string name, float seconds)
+    {
+        var cat = Unity.Profiling.ProfilerCategory.Render;
+        var batches = Unity.Profiling.ProfilerRecorder.StartNew(cat, "Batches Count");
+        var draws = Unity.Profiling.ProfilerRecorder.StartNew(cat, "Draw Calls Count");
+        var passes = Unity.Profiling.ProfilerRecorder.StartNew(cat, "SetPass Calls Count");
+        var main = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Internal, "Main Thread");
+        long b = 0, d = 0, p = 0, bMax = 0; double m = 0, mMax = 0; int n = 0, over = 0;
+        for (float t = 0f; t < seconds; t += Time.unscaledDeltaTime)
+        {
+            if (name != "farm") { BotStep(1); life = 50; }
+            yield return null;
+            b += batches.LastValue; d += draws.LastValue; p += passes.LastValue; bMax = System.Math.Max(bMax, batches.LastValue);
+            double ms = main.LastValue * 1e-6; m += ms; mMax = System.Math.Max(mMax, ms); if (ms > 20) over++;
+            n++;
+        }
+        int all = FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length;
+        File.AppendAllText(path, $"{name} frames {n} batches {b / n} (max {bMax}) draws {d / n} setpass {p / n} main {m / n:0.0}ms max {mMax:0.0} over20 {over} objects {all}\n");
+        batches.Dispose(); draws.Dispose(); passes.Dispose(); main.Dispose();
+    }
+}
+#endif

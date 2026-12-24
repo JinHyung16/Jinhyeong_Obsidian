@@ -117,7 +117,8 @@ def sync(note_path):
             index = match.end()
             continue
 
-        close_at = original.find(CLOSE, match.end())
+        # 줄 맨 앞의 닫는 표시만 본다. 이 파일을 싣는 노트는 코드 안에도 같은 글자가 있다.
+        close_at = original.find("\n" + CLOSE, match.end())
         if close_at == -1:
             problems.append("닫는 표시가 없다: " + match.group(1))
             out.append(original[index:])
@@ -131,7 +132,7 @@ def sync(note_path):
             continue
 
         out.append(original[index:match.end()])
-        out.append("\n" + block + "\n")
+        out.append("\n" + block)
         index = close_at
         filled += 1
 
