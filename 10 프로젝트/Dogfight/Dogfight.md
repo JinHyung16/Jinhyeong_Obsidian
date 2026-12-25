@@ -6,14 +6,14 @@
 ## 읽는 순서
 1. `Arenago 기획서.md`: "게임 구조 v2" 절이 현재 기준 (v1 절은 기록). 측정 결과, 던전 표, 구현 현황
 2. `개발 문서/Dogfight 작업 큐.md`: 할 일, 도구 사용법, 사용자 대기 항목
-3. `스킬/카드 목록 (v2).md`: 카드 66장의 현재 수치 (생성물, 손으로 고치지 않는다)
+3. `스킬/카드 목록 (v2).md`: 카드 66장의 현재 수치
 4. `레퍼런스/Arenago 데이터 분석.md`: 원작 데이터 분석
 
 ## 폴더
 | 위치 | 내용 |
 |---|---|
 | `Assets/Scripts/{Battle,Meta,UI,Editor,GameData}` | 전투 로직, 저장, 로비/드래프트 UI, 에디터 도구(시뮬, 씬 빌더, 플레이테스트), DataLoader 컨테이너 |
-| `Assets/GameData`, `_DataExporter/GameData` | 생성된 데이터 (JSON, CSV). 원본은 `10 프로젝트/Dogfight/개발 문서/시뮬/gen_data.py` (볼트) |
+| `Assets/GameData`, `_DataExporter/GameData` | 데이터 (JSON, CSV). 값과 식은 볼트의 [[Arenago 카드 66 수치]], [[Arenago 카드 예산]], [[Arenago 규칙 상수]] |
 | `Assets/Resources/{UI,Fx}` | 창 프리팹, pixelfx 시트 |
 | `<pixelfx>` | 이펙트 도구 (별도 저장소, 이동하지 않았다) |
 

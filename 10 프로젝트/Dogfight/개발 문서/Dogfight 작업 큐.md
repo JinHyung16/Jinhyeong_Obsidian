@@ -6,9 +6,9 @@
 
 | 무엇 | 어떻게 |
 |---|---|
-| 데이터 생성 | `python 개발 문서/시뮬/gen_data.py` → Unity `Tools > GameData > Data Generate` (배치: `-executeMethod Game_DataLoader.DbGenerator.Generate`) |
+| 데이터 생성 | `_DataExporter/GameData/` CSV 를 고친다 (지금 값은 [[Arenago 카드 66 수치]], [[Arenago 규칙 상수]]) → Unity `Tools > GameData > Data Generate` (배치: `-executeMethod Game_DataLoader.DbGenerator.Generate`) |
 | 5판 3선승 시뮬 | `-executeMethod Arenago.EditorTools.BattleSimRunner.Match -arenagoN 4000 [-arenagoGear 3 -arenagoEnemy 6 -arenagoRankA 0 -arenagoRankB 1] [-arenagoSet "FallAt=6;RoundPower=1\|1.5\|2.2\|3.2\|4.5"]` → `Logs/arenago_match_report.txt`, `arenago_card_wr.csv` |
-| 카드 자동 보정 | `python 개발 문서/시뮬/autotune.py Logs/arenago_card_wr.csv` → `tune.json` → 데이터 생성에 반영 (시뮬 → 보정 → 생성 반복) |
+| 카드 자동 보정 | `Logs/arenago_card_wr.csv` 의 승률을 [[Arenago 카드 자동 보정 규칙]] 에 넣어 `Tune` 열을 고친다 (시뮬 → 보정 → 생성 반복) |
 | 전체 흐름 검증 | `-executeMethod Arenago.EditorTools.Playtest.Start` (그래픽 필요). 로비 5탭 → 영웅, 장비, 카드팩, 출전 카드 → 던전 → 5판 3선승 → 결과 → 로비 |
 | 씬, 프리팹 재생성 | `-executeMethod Arenago.EditorTools.SceneBuilder.Build` |
 - Unity 는 프로젝트당 한 프로세스만 연다. 시뮬이 도는 동안 같은 프로젝트로 다른 배치를 돌리지 않는다.

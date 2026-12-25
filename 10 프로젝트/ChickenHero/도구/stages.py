@@ -8,8 +8,8 @@ def w(p,rows):
     os.makedirs(os.path.dirname(R+p),exist_ok=True); open(R+p,'wb').write(d)
 def r(p): return list(csv.reader(io.StringIO(open(R+p,encoding='utf-8-sig').read())))
 SK=['Skill','SkillArt','Cooldown','Power','Count','Size']; ST=['SkillKind!','string!','float!','float!','int!','float!']
-I={1:('Meteor','fx_comet',2.2,2.2,1,.9),2:('Zone','fx_frost',4.5,.35,1,1.3),3:('Bolt','fx_bolt',2.6,2,2,1),4:('Fan','egg',2.4,.6,7,.25),5:('Lance','fx_lance',2.8,2.4,1,.55),6:('Bomb','fx_bomb',2.8,2.5,1,1.3),7:('Zone','fx_puddle',4,.3,1,1.2),8:('Homing','fx_feather',2.4,.8,3,.35)}
-C={1:('Meteor','volcanoegg',2.6,3,4,1.5),2:('Bolt','plasmaegg',1.8,2.6,6,1),3:('Lance','cometegg',1.8,4,3,1),4:('Zone','fx_frost',4,.8,2,2),5:('Meteor','glacieregg',3,4.5,2,2),6:('Fan','shotgunegg',1.6,.9,14,.3),7:('Bomb','clusteregg',2.2,2.2,5,1.3),8:('Zone','fx_puddle',3.6,.6,3,2),9:('Bolt','venomegg',2,2.2,5,1),10:('Bolt','stormegg',1.6,3,4,1),11:('Tornado','fx_tornado',3.6,.9,2,1.2)}
+I={1:('Meteor','fx_comet',2.2,2.2,1,.9),2:('Zone','fx_frost',4.5,.35,1,1.3),3:('Bolt','fx_bolt',2.6,2.2,2,1),4:('Fan','egg',2.4,.6,7,.25),5:('Lance','fx_lance',2.8,2.4,1,.55),6:('Bomb','fx_bomb',2.8,3,1,1.3),7:('Zone','fx_puddle',4,0.36,1,1.2),8:('Homing','fx_feather',2.4,1.1,3,.35)}
+C={1:('Meteor','volcanoegg',2.6,3.3,4,1.5),2:('Bolt','plasmaegg',1.8,3.2,6,1),3:('Lance','cometegg',1.8,2.6,3,1),4:('Zone','fx_frost',4,0.6,2,2),5:('Meteor','glacieregg',3,5.8,2,2),6:('Fan','shotgunegg',1.6,0.8,14,.3),7:('Bomb','clusteregg',2.2,2.2,5,1.3),8:('Zone','fx_puddle',3.6,0.85,3,2),9:('Bolt','venomegg',2,3.6,5,1),10:('Bolt','stormegg',1.6,5.4,4,1),11:('Tornado','fx_tornado',3.6,.9,2,1.2)}
 DI={1:'불덩이가 떨어지고 적이 불탄다',2:'서리밭이 깔려 적이 느려진다',3:'번개가 치고 옆으로 튄다',4:'알이 부채꼴로 퍼진다',5:'금화살이 줄줄이 꿰뚫는다',6:'폭탄 알을 던져 터뜨린다',7:'독웅덩이가 생기고 독이 번진다',8:'깃털이 적을 쫓아가 밀친다'}
 DC={1:'용암 알이 비처럼 쏟아진다',2:'불타는 번개가 여섯에게 튄다',3:'혜성이 모두 꿰뚫고 불길을 남긴다',4:'눈보라가 넓게 얼린다',5:'빙산이 떨어져 모두 얼린다',6:'알 열네 발이 한꺼번에 쏟아진다',7:'폭탄 다섯이 연달아 터진다',8:'독구름이 밭을 뒤덮는다',9:'번개가 독을 옮긴다',10:'하늘에서 번개가 쉬지 않고 친다',11:'회오리가 적을 휩쓸어 날린다'}
 def eggs(p,tab,desc):
@@ -56,7 +56,7 @@ CH=[
  '튀김옷은 입혔다! 이제 너만 튀겨지면 돼!',['주문이 밀렸다고, 어서 와!','양념 반, 너 반!','기름 온도 딱 좋다!'],
  '프라이 사장의 가게가 폐업했다! 닭들은 이제 자유다!',['주문 하나가 취소됐다','기름이 식어 버렸다','알바생이 조퇴했다']),
 ]
-CO=float(os.environ.get('CO',60)); CO=int(CO); KS=float(os.environ.get('KS',.05)); BO=float(os.environ.get('BO',16)); G=float(os.environ.get('G',1.45))
+CO=float(os.environ.get('CO',60)); CO=int(CO); KS=float(os.environ.get('KS',.05)); BO=float(os.environ.get('BO',16)); G=float(os.environ.get('G',1.55))
 def rate(f): return 1+.1*(f-1)
 def power(h,f,g): return (1+.35*(h-1))*(1+.03*g*1.3)*(.5*rate(f)+.5*rate(f)**.5)
 h=f=1;g=1;gold=0;P=[]
@@ -95,9 +95,9 @@ for s in range(1,101):
             else:f+=1
     if s in(1,2,3,5,10,20,30,40,50,60,70,80,90,100): print(s,'hp',hp,'house',h,'feed',f,'P',round(P[-1],1),'waves',waves)
 w('Battle/StageData.csv',rows); w('Dungeon/StageRewardData.csv',rew)
-a=r('Constant/ConstantData.csv'); new={'MaxLevel':30,'UpgradeCost':CO,'AdGoldPerStage':50,'EnemyHpGrowth':G,'BossHpMultiplier':BO}
+a=r('Constant/ConstantData.csv'); new={'MaxLevel':30,'UpgradeCost':CO,'AdGoldPerStage':50,'EnemyHp':11,'EnemyHpGrowth':G,'BossHpMultiplier':BO}
 LV=open('Temp/levels.csv','w'); LV.write('\n'.join(LL)); LV.close()
-w('Constant/ConstantData.csv',[[x[0],new.get(x[0],x[1]),x[2]] for x in a if x[0] not in('WavesPerStage','SkyInterval','StartCards')]+[['StartCards',2,'전투 시작 때 고르는 카드 수']])
+w('Constant/ConstantData.csv',[[x[0],new.get(x[0],x[1]),x[2]] for x in a if x[0] not in('WavesPerStage','SkyInterval','StartCards','ComebackPerLoss','ComebackMax')]+[['StartCards',2,'전투 시작 때 고르는 카드 수'],['ComebackPerLoss',0.1,'같은 스테이지에서 질 때마다 줄어드는 적 체력'],['ComebackMax',0.5,'줄어드는 적 체력 상한']])
 a=r('Dungeon/DungeonData.csv'); u=a[0].index('UnlockStage')
 for x,v in zip(a[2:],(4,7,11)): x[u]=v; x[a[0].index('MaxTier')]=15
 w('Dungeon/DungeonData.csv',a)

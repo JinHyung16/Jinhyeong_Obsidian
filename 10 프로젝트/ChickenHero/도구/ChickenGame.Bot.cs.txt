@@ -180,17 +180,27 @@ public partial class ChickenGame
         File.AppendAllText(path, "end\n");
     }
 
+    public static int BotLike;
+
+    public static int castPeak;
     private void BotStep(int skill)
     {
+        castPeak = Mathf.Max(castPeak, casts.Count);
         if (state == State.Cards)
         {
             int pick = Random.Range(0, offer.Count);
             if (skill > 0)
+            {
+                int best = -1;
                 for (int i = 0; i < offer.Count; i++)
-                    if (offer[i].FirstIngredientId != 0) pick = i;
-            if (skill > 1 && offer[pick].FirstIngredientId == 0)
-                for (int i = 0; i < offer.Count; i++)
-                    if (Data.Combos.Exists(c => c.FirstIngredientId == offer[i].Id && build.levels.ContainsKey(c.SecondIngredientId) || c.SecondIngredientId == offer[i].Id && build.levels.ContainsKey(c.FirstIngredientId))) pick = i;
+                {
+                    var c = offer[i];
+                    int worth = c.augment != null ? c.augment.Grade * 2 + BotLike : c.egg.FirstIngredientId != 0 ? 9
+                        : Data.Combos.Exists(x => !build.fused.ContainsKey(x.Id) && (x.FirstIngredientId == c.egg.Id && build.levels.ContainsKey(x.SecondIngredientId) || x.SecondIngredientId == c.egg.Id && build.levels.ContainsKey(x.FirstIngredientId))) ? skill > 1 ? 7 : 4 : 3;
+                    if (skill == 1) worth += Random.Range(0, 3);
+                    if (worth > best) { best = worth; pick = i; }
+                }
+            }
             Pick(offer[pick]);
             return;
         }
@@ -241,7 +251,7 @@ public partial class ChickenGame
                 BotStep(1);
                 life = 50;
                 botGame += Time.deltaTime;
-                bool now = casts.Count > 0 || build.arms.Exists(a => a.wait > a.egg.Cooldown - 0.05f);
+                bool now = casts.Count > 0 || build.arms.Exists(a => a.wait > a.Cooldown - 0.05f);
                 if (botGame > 4f && now && !busy) { busy = true; next = botGame + 0.1f; }
                 if (busy && botGame >= next) { ScreenCapture.CaptureScreenshot($"Temp/fx_{part[2]}_{shot++}.png"); next = botGame + 0.2f; }
                 yield return null;
@@ -264,6 +274,7 @@ public partial class ChickenGame
         StartBattle();
         build.levels.Clear();
         foreach (string id in spec.Split('+')) { var combo = Data.Combos.Find(x => x.Id == int.Parse(id)); build.levels[combo.FirstIngredientId] = 3; build.levels[combo.SecondIngredientId] = 3; build.Pick(combo); }
+        foreach (var arm in build.arms) { foreach (var a in Data.Augments) if (arm.Fits(a)) build.Pick(new Build.Card { augment = a, arm = arm }); Warm(arm.egg); Warm(arm); }
         botGame = 0f;
         float sum = 0f, worst = 0f; int n = 0, parts = 0, batches = 0, crowd = 0, slow = 0;
         long gc = System.GC.CollectionCount(0);
@@ -329,12 +340,9 @@ public partial class ChickenGame
         foreach (var c in Data.Chickens) if (!save.chickenIds.Contains(c.Id)) save.chickenIds.Add(c.Id);
         GoTo(State.Farm);
         yield return BotSample(path, "farm", 4f);
-        selectedStage = 95;
-        StartBattle();
-        build.levels.Clear();
-        foreach (int id in new[] { 1, 8, 7, 4, 10 }) { var combo = Data.Combos.Find(x => x.Id == id); build.levels[combo.FirstIngredientId] = 3; build.levels[combo.SecondIngredientId] = 3; build.Pick(combo); }
-        yield return BotSample(path, "battle1", 14f);
-        yield return BotSample(path, "battle2", 14f);
+        BotLoad(true);
+        yield return BotSample(path, "battle1", 12f);
+        yield return BotSample(path, "battle2", 12f);
         File.AppendAllText(path, "end\n");
     }
 
@@ -345,6 +353,9 @@ public partial class ChickenGame
         var draws = Unity.Profiling.ProfilerRecorder.StartNew(cat, "Draw Calls Count");
         var passes = Unity.Profiling.ProfilerRecorder.StartNew(cat, "SetPass Calls Count");
         var main = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Internal, "Main Thread");
+        var gcs = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Memory, "GC Allocated In Frame");
+        var canvas = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Gui, "UGUI.Rendering.UpdateBatches", 1, Unity.Profiling.ProfilerRecorderOptions.Default | Unity.Profiling.ProfilerRecorderOptions.SumAllSamplesInFrame);
+        long g = 0; double cv = 0;
         long b = 0, d = 0, p = 0, bMax = 0; double m = 0, mMax = 0; int n = 0, over = 0;
         for (float t = 0f; t < seconds; t += Time.unscaledDeltaTime)
         {
@@ -352,11 +363,215 @@ public partial class ChickenGame
             yield return null;
             b += batches.LastValue; d += draws.LastValue; p += passes.LastValue; bMax = System.Math.Max(bMax, batches.LastValue);
             double ms = main.LastValue * 1e-6; m += ms; mMax = System.Math.Max(mMax, ms); if (ms > 20) over++;
+            g += gcs.LastValue; cv += canvas.LastValue * 1e-6;
             n++;
         }
         int all = FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length;
-        File.AppendAllText(path, $"{name} frames {n} batches {b / n} (max {bMax}) draws {d / n} setpass {p / n} main {m / n:0.0}ms max {mMax:0.0} over20 {over} objects {all}\n");
+        File.AppendAllText(path, $"{name} frames {n} batches {b / n} (max {bMax}) draws {d / n} setpass {p / n} main {m / n:0.0}ms max {mMax:0.0} over20 {over} objects {all} gc {g / n}B canvas {cv / n:0.000}ms\n");
         batches.Dispose(); draws.Dispose(); passes.Dispose(); main.Dispose();
+    }
+
+    public void BotArms(string[] specs, int stageId, int tries, string path)
+    {
+        botStop = false;
+        Application.targetFrameRate = -1;
+        QualitySettings.vSyncCount = 0;
+        Time.captureDeltaTime = 1f / 30f;
+        StartCoroutine(BotArmsLoop(specs, stageId, tries, path));
+    }
+
+    private IEnumerator BotArmsLoop(string[] specs, int stageId, int tries, string path)
+    {
+        var row = File.ReadAllLines("Temp/levels.csv")[stageId - 1].Split(',');
+        BotTune();
+        foreach (string spec in specs)
+        {
+            if (botStop) break;
+            float leaks = 0f, time = 0f, boss = 0f, hurt = 0f; int wins = 0;
+            for (int n = 0; n < tries; n++)
+            {
+                save = new Economy.Save { stage = stageId, house = int.Parse(row[1]), feeder = int.Parse(row[2]), stamina = 1000 };
+                Gear.Fill(save);
+                for (int i = 0; i < save.gearLevels.Count; i++) save.gearLevels[i] = Mathf.Max(1, int.Parse(row[3]));
+                selectedStage = stageId;
+                Random.InitState(100 + n);
+                StartBattle();
+                foreach (string id in spec.Split('+'))
+                {
+                    if (id.StartsWith("c")) { var combo = Data.Combos.Find(x => x.Id == int.Parse(id.Substring(1))); build.levels[combo.FirstIngredientId] = 2; build.levels[combo.SecondIngredientId] = 2; build.Pick(combo); }
+                    else if (id.StartsWith("a")) build.Pick(new Build.Card { augment = Data.Augments.Find(x => x.Id == int.Parse(id.Substring(1))), arm = build.arms[0] });
+                    else { var e = Data.Ingredients.Find(x => x.Id == int.Parse(id)); build.Pick(e); build.Pick(e); }
+                }
+                life = 9999;
+                botGame = 0f;
+                float bossAt = 0f, low = 1f;
+                while (state != State.Result)
+                {
+                    for (int i = 0; i < 60 && state != State.Result; i++)
+                    {
+                        if (state == State.Cards) { cardsLeft = 0; Picked(); }
+                        if (state == State.Revive) EndBattle(false);
+                        BotStep(1);
+                        int before = life;
+                        Update();
+                        if (life < before && life > 0) leaks += before - life;
+                        botGame += Time.deltaTime;
+                        var chief = foes.Find(f => f.boss);
+                        if (bossAt == 0f && chief != null) bossAt = botGame;
+                        if (chief != null) low = Mathf.Min(low, Mathf.Max(0f, chief.hp / chief.maxHp));
+                        if (botGame > 500f) EndBattle(false);
+                    }
+                    yield return null;
+                }
+                hurt += won ? 1f : 1f - low;
+                if (won) { wins++; boss += botGame - bossAt; }
+                time += botGame;
+                GoTo(State.Farm);
+                yield return null;
+            }
+            File.AppendAllText(path, $"{spec} win {wins}/{tries} leaks {leaks / tries:0.0} time {time / tries:0} bossdmg {hurt / tries * 100f:0}% kill {(wins > 0 ? boss / wins : 0f):0.0}\n");
+        }
+        File.AppendAllText(path, "end\n");
+    }
+
+    public static void BotTune()
+    {
+        if (!File.Exists("Temp/tune.txt")) return;
+        foreach (string line in File.ReadAllLines("Temp/tune.txt"))
+        {
+            var part = line.Split(' ');
+            if (part.Length < 3) continue;
+            object row = part[0][0] == 'c' ? Data.Combos.Find(x => x.Id == int.Parse(part[0].Substring(1))) : part[0][0] == 'a' ? (object)Data.Augments.Find(x => x.Id == int.Parse(part[0].Substring(1))) : part[0][0] == 's' ? (object)Data.Stages[int.Parse(part[0].Substring(1)) - 1] : Data.Ingredients.Find(x => x.Id == int.Parse(part[0]));
+            var field = row.GetType().GetField(part[1]);
+            field.SetValue(row, System.Convert.ChangeType(part[2], field.FieldType, System.Globalization.CultureInfo.InvariantCulture));
+        }
+    }
+
+    public void BotCards() => StartCoroutine(BotCardsLoop());
+
+    private IEnumerator BotCardsLoop()
+    {
+        QualitySettings.vSyncCount = 0;
+        Time.captureDeltaTime = 0f;
+        save = new Economy.Save { stage = 60, house = 18, feeder = 18, stamina = 1000, collectedAt = Economy.Now };
+        Gear.Fill(save);
+        selectedStage = 60;
+        StartBattle();
+        foreach (int id in new[] { 1, 6, 4 }) build.Pick(Data.Ingredients.Find(x => x.Id == id));
+        build.Pick(Data.Combos.Find(x => x.Id == 1));
+        build.Pick(new Build.Card { augment = Data.Augments[0], arm = build.arms[0] });
+        offer = new System.Collections.Generic.List<Build.Card> { new Build.Card { augment = Data.Augments[2], arm = build.arms[0] }, new Build.Card { augment = Data.Augments[5], arm = build.arms[1] }, new Build.Card { augment = Data.Augments[14], arm = build.arms[1] } };
+        Present();
+        yield return new WaitForSecondsRealtime(0.6f);
+        ScreenCapture.CaptureScreenshot("Temp/s_cards.png");
+        yield return new WaitForSecondsRealtime(0.4f);
+        offer = new System.Collections.Generic.List<Build.Card> { new Build.Card { egg = Data.Combos[6] }, new Build.Card { egg = Data.Ingredients[7] }, new Build.Card { augment = Data.Augments[7], arm = build.arms[1] } };
+        Present();
+        yield return new WaitForSecondsRealtime(0.6f);
+        ScreenCapture.CaptureScreenshot("Temp/s_cards2.png");
+        yield return new WaitForSecondsRealtime(0.4f);
+        cardsLeft = 0;
+        Pick(offer[2]);
+        yield return new WaitForSecondsRealtime(0.5f);
+        ScreenCapture.CaptureScreenshot("Temp/s_banner.png");
+        yield return new WaitForSecondsRealtime(0.4f);
+        EndBattle(false);
+        yield return new WaitForSecondsRealtime(0.6f);
+        ScreenCapture.CaptureScreenshot("Temp/s_lose.png");
+        yield return new WaitForSecondsRealtime(0.4f);
+        string[] shows = { "4:9:1.1", "5:10:1.7", "8:11:1.2", "7:13:4.6", "6:14:1.55", "1:15:1.4", "3:16:0.9", "11:12:2.2" };
+        foreach (string show in shows)
+        {
+            var part = show.Split(':');
+            int id = int.Parse(part[0]);
+            StartBattle();
+            life = maxLife = 99;
+            if (id > 8) { build.levels[8] = 1; build.levels[4] = 1; build.Pick(Data.Combos.Find(x => x.Id == id)); }
+            else build.Pick(Data.Ingredients.Find(x => x.Id == id));
+            build.Pick(new Build.Card { augment = Data.Augments.Find(x => x.Id == int.Parse(part[1])), arm = build.arms[0] });
+            build.Pick(new Build.Card { augment = Data.Augments[3], arm = build.arms[0] });
+            Warm(build.arms[0].egg);
+            cardsLeft = 0;
+            Picked();
+            yield return new WaitForSeconds(5f);
+            float cast = Time.time;
+            while (build.arms[0].wait < build.arms[0].Cooldown - 0.1f && Time.time - cast < 8f) yield return null;
+            for (int k = 0; k < 2; k++)
+            {
+                yield return new WaitForSeconds(float.Parse(part[2]) * (k == 0 ? 0.75f : 0.35f));
+                ScreenCapture.CaptureScreenshot($"Temp/s_fx{part[1]}_{k}.png");
+                yield return null;
+            }
+            ClearBattle();
+        }
+        File.WriteAllText("Temp/s_done.txt", "ok");
+    }
+
+    public void BotAlloc(string path) => StartCoroutine(BotAllocLoop(path));
+
+    private void BotLoad(bool boosts)
+    {
+        save = new Economy.Save { stage = 95, house = 5, feeder = 5, stamina = 1000, collectedAt = Economy.Now };
+        Gear.Fill(save);
+        foreach (var c in Data.Chickens) if (!save.chickenIds.Contains(c.Id)) save.chickenIds.Add(c.Id);
+        selectedStage = 95;
+        StartBattle();
+        build.levels.Clear();
+        foreach (int id in new[] { 1, 8, 7, 4, 10 }) { var combo = Data.Combos.Find(x => x.Id == id); build.levels[combo.FirstIngredientId] = 3; build.levels[combo.SecondIngredientId] = 3; build.Pick(combo); }
+        if (boosts) foreach (var arm in build.arms) { foreach (var a in Data.Augments) if (arm.Fits(a)) build.Pick(new Build.Card { augment = a, arm = arm }); }
+        var warm = System.Diagnostics.Stopwatch.StartNew();
+        foreach (var arm in build.arms) { Warm(arm.egg); Warm(arm); }
+        File.AppendAllText("Temp/warm.txt", $"warm {warm.Elapsed.TotalMilliseconds:0.0}ms\n");
+        cardsLeft = 0;
+        Picked();
+    }
+
+    private IEnumerator BotAllocLoop(string path)
+    {
+        QualitySettings.vSyncCount = 0;
+        Random.InitState(7);
+        BotLoad(true);
+        enabled = false;
+        var gc = UnityEngine.Profiling.Recorder.Get("GC.Alloc");
+        gc.FilterToCurrentThread();
+        gc.enabled = false;
+        var count = new System.Collections.Generic.Dictionary<string, int>();
+        var cost = new System.Collections.Generic.Dictionary<string, long>();
+        var watch = new System.Diagnostics.Stopwatch();
+        void Do(string name, System.Action act)
+        {
+            gc.enabled = true;
+            watch.Restart();
+            act();
+            watch.Stop();
+            gc.enabled = false;
+            count.TryGetValue(name, out int had);
+            count[name] = had + gc.sampleBlockCount;
+            cost.TryGetValue(name, out long spent);
+            cost[name] = spent + watch.ElapsedTicks;
+        }
+        System.Action ui1 = AnimateUI, ui2 = Refresh, tick = () => fx.Tick(Mathf.Min(Time.unscaledDeltaTime, 0.05f)), anim = Animate, fire = Fire, spawn = SpawnEnemies, skills = StepSkills, shotsStep = StepShots, burn = StepBurn, foesStep = StepFoes, crateStep = CarryCrate, none = () => { };
+        int frames = 0; float next = 0f;
+        for (float t = 0f; t < 20f; t += Time.unscaledDeltaTime)
+        {
+            life = 50;
+            if (state == State.Cards) { cardsLeft = 0; Picked(); }
+            if (state != State.Battle) break;
+            BotStep(1);
+            Do("none", none);
+            Do("AnimateUI", ui1);
+            if ((next -= Time.unscaledDeltaTime) <= 0f) { next = 0.1f; Do("Refresh", ui2); }
+            Do("Fx.Tick", tick);
+            popCooldown -= Time.deltaTime; crackCooldown -= Time.deltaTime;
+            Do("Animate", anim); Do("Fire", fire); Do("Spawn", spawn); Do("Skills", skills); Do("Shots", shotsStep); Do("Burn", burn); Do("Foes", foesStep); Do("Crate", crateStep);
+            if (toSpawn <= 0 && foes.Count < 4 && wave < 7) NextWave();
+            frames++;
+            yield return null;
+        }
+        enabled = true;
+        var text = new System.Text.StringBuilder($"frames {frames}\n");
+        foreach (var pair in count) text.Append($"{pair.Key} allocs/frame {(float)pair.Value / frames:0.00} us/frame {cost[pair.Key] * 1000000.0 / System.Diagnostics.Stopwatch.Frequency / frames:0.0}\n");
+        File.WriteAllText(path, text.ToString());
     }
 }
 #endif
