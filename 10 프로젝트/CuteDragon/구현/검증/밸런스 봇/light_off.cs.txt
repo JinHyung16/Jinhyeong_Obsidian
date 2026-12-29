@@ -1,0 +1,7 @@
+var dom = System.AppDomain.CurrentDomain;
+var saved = dom.GetData("qa_cams") as System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<UnityEngine.Camera, int>>;
+if (saved != null) foreach (var kv in saved) if (kv.Key != null) kv.Key.cullingMask = kv.Value;
+dom.SetData("qa_cams", null);
+UnityEngine.Application.targetFrameRate = -1;
+try { System.Diagnostics.Process.GetCurrentProcess().PriorityClass = System.Diagnostics.ProcessPriorityClass.Normal; } catch {}
+return "light off";

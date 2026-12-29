@@ -1,0 +1,42 @@
+var dom = System.AppDomain.CurrentDomain;
+var old = dom.GetData("qa_aux") as UnityEditor.EditorApplication.CallbackFunction; if (old != null) UnityEditor.EditorApplication.update -= old;
+var oh = dom.GetData("qa_errh") as UnityEngine.Application.LogCallback; if (oh != null) UnityEngine.Application.logMessageReceived -= oh;
+var sp = @"C:\Users\user\AppData\Local\Temp\claude\f9968d74530238cb\a75cf4ee-1fa3-45f1-9f62-56e3f4ea29c3\scratchpad\";
+UnityEngine.Application.LogCallback h = (cond, st, type) => { if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert) { try { System.IO.File.AppendAllText(sp + "errors.log", Time.realtimeSinceStartup.ToString("F0") + " [" + type + "] " + cond + "\n" + (st.Length > 300 ? st.Substring(0, 300) : st) + "\n"); } catch {} } };
+UnityEngine.Application.logMessageReceived += h; dom.SetData("qa_errh", h);
+Game.Core.GameManager gmx = null;
+var BF = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance;
+var tapM = typeof(Game.UI.OpeningWindow).GetMethod("Tap", BF);
+var roulM = typeof(Game.UI.SupplyRoulettePopup).GetMethod("HandleTap", BF);
+var fgF = typeof(Game.UI.FingerGuideWindow).GetField("_target", BF);
+var tm = new double[10];
+System.Action<string> note = (s) => { try { System.IO.File.AppendAllText(sp + "aux.log", Time.realtimeSinceStartup.ToString("F0") + " " + s + "\n"); } catch {} };
+System.Func<GameObject, bool> click = (go) => { var es = UnityEngine.EventSystems.EventSystem.current; var pe = new UnityEngine.EventSystems.PointerEventData(es); return UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(go, pe, UnityEngine.EventSystems.ExecuteEvents.pointerClickHandler) != null; };
+UnityEditor.EditorApplication.CallbackFunction cb = null;
+cb = () =>
+{
+    if (!Application.isPlaying) { UnityEditor.EditorApplication.update -= cb; return; }
+    double now = Time.realtimeSinceStartup;
+    var gm = Game.Core.GameManager.Instance;
+    var sr = UnityEngine.Object.FindFirstObjectByType<Game.UI.SupplyRoulettePopup>(); if (sr != null && sr.gameObject.activeInHierarchy && now - tm[0] > 0.3) { tm[0] = now; roulM.Invoke(sr, null); }
+    var ow = UnityEngine.Object.FindFirstObjectByType<Game.UI.OpeningWindow>(); if (ow != null && ow.gameObject.activeInHierarchy && now - tm[1] > 0.4) { tm[1] = now; tapM.Invoke(ow, null); }
+    var fg = UnityEngine.Object.FindFirstObjectByType<Game.UI.FingerGuideWindow>(); bool fgOn = fg != null && fg.gameObject.activeInHierarchy;
+    if (fgOn && now - tm[2] > 0.7) { var t = fgF.GetValue(fg) as Component; if (t != null) { tm[2] = now; click(t.gameObject); } }
+    if (now - tm[3] < 0.4) return; tm[3] = now;
+    if (gm == null || !gm.IsBootstrapped) return;
+    bool inCombat = gm.CombatMgr.Context != null;
+    var rw = GameObject.Find("ResultWindow(Clone)");
+    if (rw == null) tm[4] = 0; else { if (tm[4] == 0) tm[4] = now; if (now - tm[4] > 1.5) { foreach (var b in rw.GetComponentsInChildren<UnityEngine.UI.Button>()) if (b.name == "BridgeButton" && b.gameObject.activeInHierarchy) { click(b.gameObject); note("result stuck>7s -> lobby cleared " + gm.DifficultyMgr.GetClearedStage(0)); tm[4] = 0; } } }
+    if (inCombat || fgOn) { tm[5] = 0; tm[6] = 0; return; }
+    Canvas top = null; string roots = "";
+    foreach (var cv in UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None)) if (cv.isRootCanvas) { roots += cv.name + " "; if ((cv.name.Contains("Popup") || cv.name.Contains("MissionWindow") || cv.name.Contains("ElpisCinema")) && (top == null || cv.sortingOrder > top.sortingOrder)) top = cv; }
+    if (top == null) tm[5] = 0; else { if (tm[5] == 0) tm[5] = now; if (now - tm[5] > 3) { string hit = "none"; foreach (var nm in new string[] { "OkButton", "CloseButton", "Dim", "BG" }) { foreach (var b in top.GetComponentsInChildren<Transform>()) if (b.name == nm && b.gameObject.activeInHierarchy && click(b.gameObject)) { hit = nm; break; } if (hit != "none") break; } note("popup " + top.name + " stuck>8s via " + hit); tm[5] = 0; } }
+    Canvas extra = null;
+    foreach (var cv in UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None)) if (cv.isRootCanvas && cv.name.EndsWith("Window(Clone)") && cv.name != "LobbyWindow(Clone)" && cv.name != "LobbyMenuWindow(Clone)" && cv.name != "ToastWindow(Clone)" && cv.name != "FingerGuideWindow(Clone)" && (extra == null || cv.sortingOrder > extra.sortingOrder)) extra = cv;
+    bool tabStuck = roots.Contains("LobbyMenuWindow") && top == null && !roots.Contains("Result") && !roots.Contains("Dialogue") && !roots.Contains("Opening") && (extra != null || !roots.Contains("LobbyWindow"));
+    if (!tabStuck) tm[6] = 0; else { if (tm[6] == 0) tm[6] = now; if (now - tm[6] > 2) { bool done = false; if (extra != null) foreach (var b in extra.GetComponentsInChildren<Transform>()) if ((b.name == "CloseButton" || b.name == "BackButton") && b.gameObject.activeInHierarchy && click(b.gameObject)) { note("closed " + extra.name + " via " + b.name); done = true; break; }
+        if (!done) { var m = GameObject.Find("LobbyMenuWindow(Clone)"); foreach (var tr in m.GetComponentsInChildren<Transform>()) if (tr.name == "LobbyMenu_Lobby") { foreach (var gr in tr.GetComponentsInChildren<UnityEngine.UI.Graphic>()) if (click(gr.gameObject)) { note("tab back from " + roots); break; } break; } }
+        tm[6] = 0; } }
+};
+dom.SetData("qa_aux", cb); UnityEditor.EditorApplication.update += cb;
+return "aux on";

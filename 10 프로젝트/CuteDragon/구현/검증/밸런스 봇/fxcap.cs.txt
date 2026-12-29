@@ -1,0 +1,39 @@
+var dom = System.AppDomain.CurrentDomain;
+var old = dom.GetData("qa_fx") as UnityEditor.EditorApplication.CallbackFunction;
+if (old != null) UnityEditor.EditorApplication.update -= old;
+var dir = "C:/Users/user/AppData/Local/Temp/claude/C--Project-DragonShooting/215b2d8e-b2c3-4e92-90fe-9fab57fee033/scratchpad/fx/";
+var kl = new System.Collections.Generic.List<string>(); foreach (var d in Game.UI.DevCheats.Skills()) kl.Add(d.AugmentKindType.ToString()); var kinds = kl.ToArray(); System.IO.File.WriteAllText(dir + "kinds.txt", string.Join(",", kinds));
+var st = new double[4]; st[0] = -1; st[1] = 0; st[2] = 0; st[3] = 0;
+UnityEditor.EditorApplication.CallbackFunction cb = null;
+cb = () =>
+{
+    if (UnityEngine.Application.isPlaying == false) { UnityEditor.EditorApplication.update -= cb; return; }
+    var c = Game.Test.EffectSandbox.Context;
+    if (c == null || Game.Test.EffectSandbox.IsLoading) return;
+    double now = UnityEngine.Time.realtimeSinceStartup;
+    { var dw = UnityEngine.Object.FindFirstObjectByType<Game.UI.DialogueWindow>(); if (dw != null && dw.gameObject.activeInHierarchy) { typeof(Game.UI.DialogueWindow).GetMethod("Finish", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(dw, null); return; } }
+    int k = (int)st[0];
+    if (k < 0 || now - st[1] > 4.0)
+    {
+        if (k >= 0) Game.Test.EffectSandbox.Revoke((Game.AugmentKindType)System.Enum.Parse(typeof(Game.AugmentKindType), kinds[k]));
+        k++; st[0] = k;
+        if (k >= kinds.Length) { UnityEditor.EditorApplication.update -= cb; System.IO.File.WriteAllText(dir + "done.txt", "done"); return; }
+        Game.Test.EffectSandbox.ClearEnemies();
+        Game.Test.EffectSandbox.SpawnWave(1);
+        var kind = (Game.AugmentKindType)System.Enum.Parse(typeof(Game.AugmentKindType), kinds[k]);
+        Game.Test.EffectSandbox.Grant(kind);
+        st[1] = now; st[2] = now + 0.6; st[3] = 0;
+        return;
+    }
+    { var ps = c.PlayerState; int ix = 0; foreach (var e in c.EnemyList) { if (e.Dead) continue; e.X = ps.X - 200f + (ix % 5) * 100f; e.Y = ps.Y - 700f - (ix / 5) * 90f; e.StunT = 1f; ix++; if (ix >= 10) break; } }
+    if (now > st[2] && st[3] < 20)
+    {
+        if (st[3] == 0) Game.Test.EffectSandbox.Fire((Game.AugmentKindType)System.Enum.Parse(typeof(Game.AugmentKindType), kinds[k]));
+        UnityEngine.ScreenCapture.CaptureScreenshot(dir + kinds[k] + "_" + ((int)st[3]).ToString("00") + ".png");
+        st[3]++; st[2] = now + 0.12;
+    }
+};
+dom.SetData("qa_fx", cb);
+Game.Test.EffectSandbox.SetBasicAttack(false);
+UnityEditor.EditorApplication.update += cb;
+return "fx on";

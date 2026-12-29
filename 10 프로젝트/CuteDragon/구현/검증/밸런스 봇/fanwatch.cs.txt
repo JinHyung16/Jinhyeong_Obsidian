@@ -1,0 +1,76 @@
+var dom = System.AppDomain.CurrentDomain;
+var old = dom.GetData("qa_fan") as UnityEditor.EditorApplication.CallbackFunction;
+if (old != null) UnityEditor.EditorApplication.update -= old;
+var out1 = new System.Collections.Generic.List<string>();
+dom.SetData("qa_fan_log", out1);
+var born = new System.Collections.Generic.Dictionary<Game.Combat.Projectile, float[]>();
+var volleys = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<Game.Combat.Projectile>>();
+var doneD = new System.Collections.Generic.Dictionary<string, int>();
+var dists = new float[] { 250f, 400f, 600f, 800f };
+var lf = new int[1];
+UnityEditor.EditorApplication.CallbackFunction cb = null;
+cb = () =>
+{
+    if (UnityEngine.Application.isPlaying == false) { UnityEditor.EditorApplication.update -= cb; return; }
+    var c = Game.Core.GameManager.Instance.CombatMgr.Context;
+    if (c == null || c.Over || c.Run.Paused) return;
+    var jn = (string)dom.GetData("qa_job"); if (jn == null || jn.StartsWith("t3fan") == false) return;
+    if ((UnityEngine.Time.frameCount * 4096 + ((int?)System.AppDomain.CurrentDomain.GetData("qa_sub") ?? 0) % 4096) == lf[0]) return; lf[0] = (UnityEngine.Time.frameCount * 4096 + ((int?)System.AppDomain.CurrentDomain.GetData("qa_sub") ?? 0) % 4096);
+    var live = new System.Collections.Generic.HashSet<Game.Combat.Projectile>();
+    for (int i = 0; i < c.Projectiles.Count; i++)
+    {
+        var p = c.Projectiles[i];
+        if (p.Shot == null || p.Shot.Source == null) continue;
+        live.Add(p);
+        if (born.ContainsKey(p)) continue;
+        born[p] = new float[] { p.X, p.Y };
+        var key = p.Shot.Source + "#" + UnityEngine.Time.frameCount;
+        System.Collections.Generic.List<Game.Combat.Projectile> l;
+        if (volleys.TryGetValue(key, out l) == false) { l = new System.Collections.Generic.List<Game.Combat.Projectile>(); volleys[key] = l; doneD[key] = 0; }
+        l.Add(p);
+    }
+    var dead = new System.Collections.Generic.List<Game.Combat.Projectile>();
+    foreach (var kv in born) if (live.Contains(kv.Key) == false) dead.Add(kv.Key);
+    float enemyD = 0f; int en = 0;
+    for (int i = 0; i < c.Enemies.Count; i++) { var e = c.Enemies[i]; if (e.Dead || e.Elite != null || e.LegionBoss != null) continue; enemyD += 2f * e.R; en++; }
+    var drop = new System.Collections.Generic.List<string>();
+    foreach (var kv in volleys)
+    {
+        var l = kv.Value.FindAll(p => live.Contains(p));
+        int k = doneD[kv.Key];
+        if (k >= dists.Length || l.Count < 2) { drop.Add(kv.Key); continue; }
+        if (k == 0 && kv.Key.EndsWith("#" + UnityEngine.Time.frameCount) == false && doneD.ContainsKey("P" + kv.Key) == false)
+        {
+            doneD["P" + kv.Key] = 1;
+            float pr = 0f; foreach (var p in l) pr = System.Math.Max(pr, p.R);
+            var pb = new System.Text.StringBuilder();
+            foreach (var dd in dists)
+            {
+                var px = new System.Collections.Generic.List<float>();
+                foreach (var p in l) { if (p.Vy >= -1f) continue; var o = born[p]; px.Add(o[0] + p.Vx * ((dd - (o[1] - p.Y)) / -p.Vy) + (p.X - o[0])); }
+                if (px.Count < 2) continue;
+                px.Sort(); float mg = 0f, sg = 0f;
+                for (int i = 0; i + 1 < px.Count; i++) { float g = px[i + 1] - px[i] - 2f * pr; sg += g; if (g > mg) mg = g; }
+                pb.Append(" d" + dd + " avg " + (sg / (px.Count - 1)).ToString("F0") + " max " + mg.ToString("F0") + " w " + (px[px.Count - 1] - px[0]).ToString("F0") + ";");
+            }
+            out1.Add(dom.GetData("qa_job") + "\tPRED\t" + kv.Key.Split('#')[0] + "\tn " + l.Count + "\tR " + pr.ToString("F1") + "\tenemyBody " + (en > 0 ? enemyD / en : 0f).ToString("F0") + "\t" + pb);
+        }
+        float minFwd = float.MaxValue;
+        foreach (var p in l) { var o = born[p]; float fwd = o[1] - p.Y; if (fwd < minFwd) minFwd = fwd; }
+        if (minFwd < dists[k]) continue;
+        var xs = new System.Collections.Generic.List<float>(); float r = 0f;
+        foreach (var p in l) { xs.Add(p.X); r = System.Math.Max(r, p.R); }
+        xs.Sort();
+        float maxGap = 0f, sumGap = 0f;
+        for (int i = 0; i + 1 < xs.Count; i++) { float g = xs[i + 1] - xs[i] - 2f * r; sumGap += g; if (g > maxGap) maxGap = g; }
+        out1.Add(dom.GetData("qa_job") + "	" + kv.Key.Split('#')[0] + "\tn " + l.Count + "\td " + dists[k] + "\tfwd " + minFwd.ToString("F0") + "\tR " + r.ToString("F1") + "\tavgGap " + (sumGap / (xs.Count - 1)).ToString("F0") + "\tmaxGap " + maxGap.ToString("F0") + "\twidth " + (xs[xs.Count - 1] - xs[0]).ToString("F0") + "\tenemyBody " + (en > 0 ? enemyD / en : 0f).ToString("F0"));
+        doneD[kv.Key] = k + 1;
+    }
+    foreach (var k in drop) { volleys.Remove(k); doneD.Remove(k); }
+    foreach (var p in dead) born.Remove(p);
+    if (dead.Count > 0) foreach (var v in volleys.Values) v.RemoveAll(p => dead.Contains(p));
+    if (out1.Count > 4000) out1.RemoveRange(0, 1000);
+};
+dom.SetData("qa_fan", cb);
+UnityEditor.EditorApplication.update += cb;
+return "fan on";

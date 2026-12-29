@@ -1,0 +1,78 @@
+var dom = System.AppDomain.CurrentDomain;
+var old = dom.GetData("qa_lob") as UnityEditor.EditorApplication.CallbackFunction;
+if (old != null) UnityEditor.EditorApplication.update -= old;
+var dir = "C:/Users/user/AppData/Local/Temp/claude/C--Project-DragonShooting/215b2d8e-b2c3-4e92-90fe-9fab57fee033/scratchpad/bal/lob1/";
+System.IO.Directory.CreateDirectory(dir);
+var st = new double[6]; st[0] = 0; st[1] = 0; st[2] = -1;
+var lines = new System.Collections.Generic.List<string>();
+var maxStage = (int)dom.GetData("qa_lob_max");
+System.Func<Vector2, string> clickAt = (sp) =>
+{
+    var es = UnityEngine.EventSystems.EventSystem.current;
+    var pe = new UnityEngine.EventSystems.PointerEventData(es); pe.position = sp;
+    var hits = new System.Collections.Generic.List<UnityEngine.EventSystems.RaycastResult>(); es.RaycastAll(pe, hits);
+    if (hits.Count == 0) return "nohit";
+    pe.pointerPressRaycast = hits[0]; pe.pointerCurrentRaycast = hits[0];
+    UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject, pe, UnityEngine.EventSystems.ExecuteEvents.pointerDownHandler);
+    UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject, pe, UnityEngine.EventSystems.ExecuteEvents.pointerUpHandler);
+    var c = UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject, pe, UnityEngine.EventSystems.ExecuteEvents.pointerClickHandler);
+    return hits[0].gameObject.name + "->" + (c != null ? c.name : "null");
+};
+System.Func<RectTransform, Vector2> centerOf = (rt) =>
+{
+    var cv = rt.GetComponentInParent<Canvas>().rootCanvas;
+    var cam = cv.renderMode == RenderMode.ScreenSpaceOverlay ? null : cv.worldCamera;
+    return RectTransformUtility.WorldToScreenPoint(cam, rt.TransformPoint(rt.rect.center));
+};
+System.Action<string> note = (s) => { lines.Add(UnityEngine.Time.realtimeSinceStartup.ToString("F1") + " " + s); System.IO.File.WriteAllLines(dir + "lobby.log", lines.ToArray()); };
+UnityEditor.EditorApplication.CallbackFunction cb = null;
+cb = () =>
+{
+    if (UnityEngine.Application.isPlaying == false) { UnityEditor.EditorApplication.update -= cb; return; }
+    double now = UnityEngine.Time.realtimeSinceStartup;
+    var gm = Game.Core.GameManager.Instance;
+    if (gm == null || gm.IsBootstrapped == false) return;
+    var c = gm.CombatMgr.Context;
+    { var dw0 = UnityEngine.Object.FindFirstObjectByType<Game.UI.DialogueWindow>(); if (dw0 != null && dw0.gameObject.activeInHierarchy) { if (st[5] == 0) st[5] = now; if (now - st[5] > 0.8) { typeof(Game.UI.DialogueWindow).GetMethod("Finish", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(dw0, null); st[5] = 0; } return; } else st[5] = 0; }
+    if (c != null && c.Over == false)
+    {
+        if (UnityEngine.Time.timeScale != 4f && c.Run.Paused == false) UnityEngine.Time.timeScale = 4f;
+        var j = UnityEngine.Object.FindFirstObjectByType<Game.UI.JoystickWindow>();
+        if (c.Run.Paused && j != null && c.Time < 15f) { j.GetType().GetField("_drag", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).SetValue(j, new Vector2(80f, 0f)); st[3] = now; }
+        else if (j != null && st[3] > 0 && now - st[3] > 1.0) { j.GetType().GetField("_drag", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).SetValue(j, Vector2.zero); st[3] = 0; }
+        return;
+    }
+    UnityEngine.Time.timeScale = 1f;
+    if (now - st[0] < 2.0) return;
+    st[0] = now;
+    int cleared = gm.DifficultyMgr.GetClearedStage(0);
+    dom.SetData("qa_job", "m1-" + (cleared + 1));
+    string roots = ""; foreach (var cv in UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None)) if (cv.isRootCanvas) roots += cv.name.Replace("(Clone)", "") + " ";
+    var dw = UnityEngine.Object.FindFirstObjectByType<Game.UI.DialogueWindow>();
+    if (dw != null && dw.gameObject.activeInHierarchy) { typeof(Game.UI.DialogueWindow).GetMethod("Finish", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(dw, null); note("dialogue finish"); return; }
+    if (roots.Contains("Result")) { UnityEngine.ScreenCapture.CaptureScreenshot(dir + "c" + cleared + "_result.png"); note("result c" + cleared); clickAt(new Vector2(540, 1920 - 1310)); return; }
+    var g = UnityEngine.Object.FindFirstObjectByType<Game.UI.FingerGuideWindow>();
+    if (g != null && g.gameObject.activeInHierarchy)
+    {
+        var t = typeof(Game.UI.FingerGuideWindow).GetField("_target", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(g) as Component;
+        if (t != null) { st[4]++; UnityEngine.ScreenCapture.CaptureScreenshot(dir + "c" + cleared + "_guide" + ((int)st[4]).ToString("00") + ".png"); note("guide c" + cleared + " target " + t.name + " -> " + clickAt(centerOf((RectTransform)t.transform))); return; }
+    }
+    { var uw = UnityEngine.Object.FindFirstObjectByType<Game.UI.UltimatePositionWindow>(); if (uw != null && uw.gameObject.activeInHierarchy) { foreach (var bt in uw.GetComponentsInChildren<UnityEngine.UI.Button>()) if (bt.name == "Guide" && bt.gameObject.activeInHierarchy) { UnityEngine.ScreenCapture.CaptureScreenshot(dir + "c" + cleared + "_bubble.png"); note("bubble tap c" + cleared + " " + roots + " -> " + clickAt(centerOf((RectTransform)bt.transform))); return; } } }
+    if (roots.Contains("Acquire") || roots.Contains("UnlockReveal") || roots.Contains("Reward") || roots.Contains("ShardPick"))
+    {
+        st[4]++; UnityEngine.ScreenCapture.CaptureScreenshot(dir + "c" + cleared + "_pop" + ((int)st[4]).ToString("00") + ".png");
+        if (roots.Contains("ShardPick")) { var spw = UnityEngine.GameObject.Find("ShardPickPopup(Clone)"); foreach (var bt in spw.GetComponentsInChildren<UnityEngine.UI.Button>()) if (bt.name != "Dim") { note("shardpick c" + cleared + " -> " + clickAt(centerOf((RectTransform)bt.transform))); return; } }
+        note("popup c" + cleared + " " + roots + " -> " + clickAt(new Vector2(540, 400))); return;
+    }
+    if (roots.Contains("Toast")) return;
+    if (roots.Contains("Lobby") == false) { note("wait " + roots); return; }
+    if (st[2] != cleared) { st[2] = cleared; st[1] = now; UnityEngine.ScreenCapture.CaptureScreenshot(dir + "c" + cleared + "_lobby.png"); note("lobby c" + cleared + " gold " + gm.SaveMgr.Data.Gold + " dia " + gm.SaveMgr.Data.Diamond + " cp " + gm.StatMgr.CombatPower().ToString("F0") + " " + roots); return; }
+    if (now - st[1] < 3.0) return;
+    if (cleared >= maxStage) { note("done"); UnityEditor.EditorApplication.update -= cb; return; }
+    var lw = UnityEngine.Object.FindFirstObjectByType<Game.UI.LobbyWindow>();
+    foreach (var b in lw.GetComponentsInChildren<UnityEngine.UI.Button>()) if (b.name == "SortieButton") { note("sortie c" + cleared + " -> " + clickAt(centerOf((RectTransform)b.transform))); st[1] = now + 30; return; }
+    note("no sortie button");
+};
+dom.SetData("qa_lob", cb);
+UnityEditor.EditorApplication.update += cb;
+return "lobby on";

@@ -1,0 +1,52 @@
+var dom = System.AppDomain.CurrentDomain;
+var old = dom.GetData("qa_userhook") as UnityEditor.EditorApplication.CallbackFunction;
+if (old != null) UnityEditor.EditorApplication.update -= old;
+var outPath = "C:/Project/QA_Saves/results.tsv";
+if (System.IO.File.Exists(outPath) == false) System.IO.File.WriteAllText(outPath, "time\tstage\tdifficulty\tcleared\tlastWave\tplaySeconds\tlegionSeconds\tshot\tbeam\tbody\tmeteor\tdot\tother\tenemyShots\thpLost\tmaxHp\tatk\n");
+var st = new double[12]; var ctxRef = new object[1]; var lf = new int[1];
+var cnt = new System.Collections.Generic.Dictionary<string, int>();
+var prevShots = new System.Collections.Generic.HashSet<Game.Combat.EnemyShot>();
+UnityEditor.EditorApplication.CallbackFunction cb = null;
+cb = () =>
+{
+    if (UnityEngine.Application.isPlaying == false) { UnityEditor.EditorApplication.update -= cb; return; }
+    var gm = Game.Core.GameManager.Instance; if (gm == null || gm.IsBootstrapped == false) return;
+    var c = gm.CombatMgr.Context; if (c == null || c.Sandbox) return;
+    var ps = c.PlayerState;
+    if (!object.ReferenceEquals(ctxRef[0], c)) { ctxRef[0] = c; for (int z = 0; z < st.Length; z++) st[z] = 0; st[3] = -1; cnt.Clear(); prevShots.Clear(); }
+    if (st[7] > 0) return;
+    if (UnityEngine.Time.frameCount == lf[0]) return; lf[0] = UnityEngine.Time.frameCount;
+    float dt = System.Math.Min(UnityEngine.Time.deltaTime, 0.033f);
+    bool legion = false; for (int i = 0; i < c.Enemies.Count; i++) if (!c.Enemies[i].Dead && c.Enemies[i].LegionBoss != null) legion = true;
+    if (c.Run.Paused == false && c.Over == false) { st[0] += dt; if (legion) st[1] += dt; }
+    { var nowS = new System.Collections.Generic.HashSet<Game.Combat.EnemyShot>(); for (int i = 0; i < c.EnemyShots.Count; i++) { var es = c.EnemyShots[i]; if (es.Removed) continue; nowS.Add(es); if (prevShots.Contains(es) == false) st[2] += 1; } prevShots = nowS; }
+    if (st[3] >= 0 && ps.Hp < st[3] - 0.01f)
+    {
+        st[4] += st[3] - ps.Hp;
+        float er = Game.Combat.CombatCollision.ElpisRadius(c);
+        string cause = "other"; bool nearShot = false;
+        for (int i = 0; i < c.EnemyShots.Count; i++) { var es = c.EnemyShots[i]; float sx = es.X - ps.X, sy = es.Y - ps.Y; if (sx * sx + sy * sy < (es.R + er + 40f) * (es.R + er + 40f)) nearShot = true; }
+        if (nearShot) cause = "shot";
+        for (int i = 0; i < c.DivisionBossBeams.Count; i++) { var bm = c.DivisionBossBeams[i]; if (bm.Removed) continue; float bx0, by0, bx1, by1; Game.Combat.DivisionBossBeams.Geometry(c, bm, Game.Combat.DivisionBossBeams.AngleOf(bm), out bx0, out by0, out bx1, out by1); if (Game.Combat.CombatCollision.Segment(bx0, by0, bx1, by1, bm.Width + 20f, ps.X, ps.Y, er)) cause = "beam"; }
+        for (int i = 0; i < c.Enemies.Count; i++) { var e = c.Enemies[i]; if (e.Dead) continue; float dx = e.X - ps.X, dy = e.Y - ps.Y; if (dx * dx + dy * dy < (e.R + er + 30f) * (e.R + er + 30f)) cause = "body"; }
+        for (int i = 0; i < c.Field.TerrainNear.Count; i++) { var rk = c.Field.TerrainNear[i]; if (rk.Dead || rk.Falling == false) continue; float rx = rk.ImageX - ps.X, ry = rk.ImageY - ps.Y; if (rx * rx + ry * ry < (rk.ColliderR + er + 30f) * (rk.ColliderR + er + 30f)) cause = "meteor"; }
+        if (cause == "other" && (ps.BurnT > 0f || ps.PoisonT > 0f)) cause = "dot";
+        bool fresh = st[5] == 0 || cause != "beam" && cause != "dot";
+        if (fresh) { int n; cnt.TryGetValue(cause, out n); cnt[cause] = n + 1; }
+        st[5] = 1;
+    }
+    else st[5] = 0;
+    st[3] = ps.Hp;
+    if (c.Over)
+    {
+        st[7] = 1;
+        System.Func<string, int> g = k => { int n; cnt.TryGetValue(k, out n); return n; };
+        var line = string.Format("{0:yyyy-MM-dd HH:mm}\t{1}\t{2}\t{3}\t{4}\t{5:F0}\t{6:F0}\t{7}\t{8}\t{9}\t{10}\t{11}\t{12}\t{13:F0}\t{14:F0}\t{15:F0}\t{16:F1}",
+            System.DateTime.Now, c.Field.Stage, gm.DifficultyMgr.CurDifficulty, c.Run.Cleared, c.Chart.WaveNumber, st[0], st[1], g("shot"), g("beam"), g("body"), g("meteor"), g("dot"), g("other"), st[2], st[4], ps.MaxHp, c.Stats.BaseShotDamage);
+        System.IO.File.AppendAllText(outPath, line + "\n");
+        UnityEngine.Debug.Log("[QA 판 기록] " + line);
+    }
+};
+dom.SetData("qa_userhook", cb);
+UnityEditor.EditorApplication.update += cb;
+return "user hook on -> " + outPath;

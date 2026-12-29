@@ -1,0 +1,30 @@
+var dom = System.AppDomain.CurrentDomain;
+var old = dom.GetData("qa_turbo") as UnityEditor.EditorApplication.CallbackFunction;
+if (old != null) UnityEditor.EditorApplication.update -= old;
+int K = (int?)dom.GetData("qa_turbo_k") ?? 8;
+var lf = new int[1]; var sub = new int[1];
+var fld = typeof(Game.Core.GameManager).GetField("_updatableList", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+string[] hooks = { "qa_g4" };
+UnityEditor.EditorApplication.CallbackFunction cb = null;
+cb = () =>
+{
+    if (UnityEngine.Application.isPlaying == false) { UnityEditor.EditorApplication.update -= cb; return; }
+    if (UnityEngine.Time.frameCount == lf[0]) return; lf[0] = UnityEngine.Time.frameCount;
+    var gm = Game.Core.GameManager.Instance;
+    if (gm == null || gm.IsBootstrapped == false) return;
+    var c = gm.CombatMgr.Context;
+    if (c == null || c.Over || Game.Test.EffectSandbox.IsLoading) return;
+    var list = (System.Collections.IList)fld.GetValue(gm);
+    float dt = Game.Core.GameRoot.Instance.ConstantDataContainer.GetFloat(Game.ConstantType.CombatMaxDeltaTime);
+    for (int k = 1; k < K; k++)
+    {
+        if (c.Run.Paused || c.Over || gm.CombatMgr.Context != c) break;
+        sub[0]++; dom.SetData("qa_sub", sub[0]);
+        foreach (var h in hooks) { var d = dom.GetData(h) as UnityEditor.EditorApplication.CallbackFunction; if (d != null) d(); }
+        if (c.Run.Paused || c.Over) break;
+        for (int i = 0; i < list.Count; i++) ((Game.Core.IGameUpdate)list[i]).OnUpdate(dt);
+    }
+};
+dom.SetData("qa_turbo", cb);
+UnityEditor.EditorApplication.update += cb;
+return "turbo on K " + K;

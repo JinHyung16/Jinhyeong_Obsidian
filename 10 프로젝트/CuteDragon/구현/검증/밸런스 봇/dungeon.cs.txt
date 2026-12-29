@@ -1,0 +1,99 @@
+var dom = System.AppDomain.CurrentDomain;
+var old = dom.GetData("qa_drv") as UnityEditor.EditorApplication.CallbackFunction;
+if (old != null) UnityEditor.EditorApplication.update -= old;
+var jobs = (System.Collections.Generic.List<string>)dom.GetData("qa_jobs");
+var t = new double[4];
+t[0] = UnityEngine.Time.realtimeSinceStartup; t[1] = 0;
+var last = new double[8]; var cur = new string[2];
+string outPath = "C:/Users/user/AppData/Local/Temp/claude/f9968d74530238cb/02033d53-7f8e-4511-84e4-f7c5922495a9/scratchpad/bal/dungeon.tsv";
+UnityEditor.EditorApplication.CallbackFunction cb = null;
+cb = () =>
+{
+    if (UnityEngine.Application.isPlaying == false) { UnityEditor.EditorApplication.update -= cb; return; }
+    var gm = Game.Core.GameManager.Instance;
+    if (gm == null || gm.IsBootstrapped == false) return;
+    var c = gm.CombatMgr.Context;
+    double now = UnityEngine.Time.realtimeSinceStartup;
+    { var dw = UnityEngine.Object.FindFirstObjectByType<Game.UI.DialogueWindow>(); if (dw != null && dw.gameObject.activeInHierarchy) typeof(Game.UI.DialogueWindow).GetMethod("Finish", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(dw, null); }
+    if (c != null)
+    {
+        t[1] = 0;
+        var d = c.DungeonRun;
+        if (d != null) { last[0] = d.Score; last[1] = d.Damage; last[2] = d.Elapsed; last[3] = d.Tier; last[4] = d.Reference; last[5] = 1; last[6] = c.Augment.Level; last[7] = c.PlayerState.MaxHp; }
+        if (c.Over == false) { t[0] = now; t[2] = 0; if (UnityEngine.Time.timeScale != 8f && c.Run.Paused == false) UnityEngine.Time.timeScale = 8f; return; }
+        UnityEngine.Time.timeScale = 1f;
+        if (t[2] == 0) t[2] = now;
+        if (now - t[2] < 5) return;
+    }
+    UnityEngine.Time.timeScale = 1f;
+    if (last[5] > 0 && cur[0] != null)
+    {
+        System.IO.File.AppendAllText(outPath, cur[0] + "\t" + cur[1] + "\tscore " + last[0].ToString("F3") + "\tdamage " + last[1].ToString("F0") + "\tsec " + last[2].ToString("F1") + "\ttier " + last[3] + "\tref " + last[4].ToString("F0") + "\tlevel " + last[6] + "\tmaxHp " + last[7].ToString("F0") + "\n");
+        last[5] = 0; cur[0] = null;
+    }
+    if (t[1] > 0 && now - t[1] < 30) return;
+    if (now - t[0] < 4) return;
+    if (jobs.Count == 0) { dom.SetData("qa_drv_state", "empty"); UnityEditor.EditorApplication.update -= cb; return; }
+    var j = jobs[0].Split(';');
+    jobs.RemoveAt(0);
+    dom.SetData("qa_job", j[0]);
+    dom.SetData("qa_deck", new string[0]);
+    dom.SetData("qa_done", null);
+    dom.SetData("qa_budget", null); dom.SetData("qa_lock", false); dom.SetData("qa_hplock", false);
+    dom.SetData("qa_ctl", null); dom.SetData("qa_force_main", null); dom.SetData("qa_prefer_bt", null);
+    gm.SaveMgr.MarkControlGuideSeen();
+    double target = double.Parse(j[3]);
+    gm.DifficultyMgr.SetClearedStage(0, j.Length > 4 ? int.Parse(j[4]) : 100);
+    if (target > 8000) { gm.DifficultyMgr.SetClearedStage(0, 150); gm.DifficultyMgr.SetClearedStage(1, 150); }
+    gm.DifficultyMgr.SelectDifficulty(0);
+    var save = gm.SaveMgr.Data;
+    int id = save.ElpisEquippedId;
+    var subIds = new System.Collections.Generic.List<int>();
+    foreach (var e in Game.Core.GameRoot.Instance.ElpisDataContainer.AllValueList) if (e.Id != id && subIds.Count < 2) subIds.Add(e.Id);
+    gm.UnlockMgr.ForceUnlock(Game.SystemUnlockType.Formation);
+    gm.UnlockMgr.ForceUnlock(Game.SystemUnlockType.Dungeon);
+    gm.UnlockMgr.ForceUnlock(Game.SystemUnlockType.ElementDungeon);
+    gm.UnlockMgr.ForceUnlock(Game.SystemUnlockType.EquipmentDungeon);
+    gm.ElpisMgr.SetSub(0, 0); gm.ElpisMgr.SetSub(1, 0);
+    save.ElpisIdDict[id] = 2;
+    save.IdElpisLevelDict[id] = 1;
+    for (int q = 0; q < 2; q++) { save.ElpisIdDict[subIds[q]] = 2; save.IdElpisLevelDict[subIds[q]] = 1; gm.ElpisMgr.SetSub(q, subIds[q]); }
+    save.PartTypeEquipmentLevelDict.Clear();
+    Game.Core.GameEvents.RaiseStatsInvalidated();
+    int maxE = Game.System.EquipmentManager.MaxLevel;
+    var partTypes = (Game.EquipmentPartType[])System.Enum.GetValues(typeof(Game.EquipmentPartType));
+    int lv = 1, step = 0, eq = 0;
+    while (gm.StatMgr.CombatPower() < target && step < 20000)
+    {
+        int cap = gm.ElpisMgr.LevelCapOf(id);
+        if (lv >= cap && save.ElpisIdDict[id] < Game.Core.GameRoot.Instance.ElpisStarCostDataContainer.MaxStar) { save.ElpisIdDict[id]++; cap = gm.ElpisMgr.LevelCapOf(id); }
+        if (lv < cap && step % 2 == 0) { lv++; save.IdElpisLevelDict[id] = lv; for (int q = 0; q < 2; q++) save.IdElpisLevelDict[subIds[q]] = System.Math.Min(lv, gm.ElpisMgr.LevelCapOf(subIds[q])); }
+        else
+        {
+            var part = partTypes[eq % partTypes.Length]; eq++;
+            int pl; save.PartTypeEquipmentLevelDict.TryGetValue(part, out pl);
+            if (pl >= maxE && lv >= cap) break;
+            if (pl < maxE) save.PartTypeEquipmentLevelDict[part] = pl + 1;
+        }
+        Game.Core.GameEvents.RaiseStatsInvalidated();
+        step++;
+    }
+    var sn = gm.StatMgr.Compute();
+    string grown = "cp " + gm.StatMgr.CombatPower().ToString("F0") + "/" + target.ToString("F0") + " stars " + save.ElpisIdDict[id] + " lv " + lv + " equip " + eq + " atk " + sn.BaseShotDamage.ToString("F1") + " hp " + sn.MaxHp.ToString("F0");
+    dom.SetData("qa_grown", " " + grown);
+    Game.UI.DevCheats.Run("bookmark", "3");
+    Game.System.DungeonManager.DevDayOverride = int.Parse(j[2]);
+    var type = (Game.DungeonType)System.Enum.Parse(typeof(Game.DungeonType), j[1]);
+    var element = gm.DungeonMgr.OpenElements()[0];
+    var rm = Game.UIFramework.BaseManagement.Get<Game.UI.ResultManagement>(); if (rm != null) rm.CloseResult();
+    var cm = Game.UIFramework.BaseManagement.Get<Game.UI.CombatManagement>(); if (cm != null) cm.LeaveCombat();
+    var dm = Game.UIFramework.BaseManagement.Get<Game.UI.DungeonManagement>();
+    bool ok = dm != null && dm.EnterChallenge(type, element, Game.EquipmentPartType.Horn, Game.EquipmentPartType.DragonHeart);
+    cur[0] = j[0]; cur[1] = j[1] + " " + element + " cleared " + gm.DifficultyMgr.GetClearedStage(0) + " " + grown; last[5] = 0;
+    t[1] = now;
+    dom.SetData("qa_drv_state", "started " + j[0] + " enter " + ok + " left " + jobs.Count);
+};
+dom.SetData("qa_drv", cb);
+UnityEngine.Application.targetFrameRate = 1000;
+UnityEditor.EditorApplication.update += cb;
+return "driver on jobs " + jobs.Count;

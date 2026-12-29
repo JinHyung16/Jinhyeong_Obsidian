@@ -1,0 +1,46 @@
+var dom = System.AppDomain.CurrentDomain;
+var old = dom.GetData("qa_ult") as UnityEditor.EditorApplication.CallbackFunction;
+if (old != null) UnityEditor.EditorApplication.update -= old;
+var dir = "C:/Users/user/AppData/Local/Temp/claude/C--Project-DragonShooting/215b2d8e-b2c3-4e92-90fe-9fab57fee033/scratchpad/fx/ult/";
+System.IO.Directory.CreateDirectory(dir);
+var ids = new System.Collections.Generic.List<int>();
+ids.Add(6);
+System.IO.File.WriteAllText(dir + "ids.txt", string.Join(",", ids.ConvertAll(x => x.ToString()).ToArray()));
+var st = new double[6]; st[0] = -1; st[1] = 0; st[2] = 0; st[3] = 0; st[4] = 0;
+var exec = typeof(Game.System.ElpisManager).GetMethod("ExecuteUltimate", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+UnityEditor.EditorApplication.CallbackFunction cb = null;
+cb = () =>
+{
+    if (UnityEngine.Application.isPlaying == false) { UnityEditor.EditorApplication.update -= cb; return; }
+    double now = UnityEngine.Time.realtimeSinceStartup;
+    { var dw = UnityEngine.Object.FindFirstObjectByType<Game.UI.DialogueWindow>(); if (dw != null && dw.gameObject.activeInHierarchy) { typeof(Game.UI.DialogueWindow).GetMethod("Finish", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(dw, null); return; } }
+    int k = (int)st[0];
+    if (k < 0 || st[4] == 3)
+    {
+        k++; st[0] = k; st[4] = 0;
+        if (k >= ids.Count) { UnityEditor.EditorApplication.update -= cb; System.IO.File.WriteAllText(dir + "done.txt", "done"); return; }
+        Game.Test.EffectSandbox.Start(1, ids[k], false, false);
+        st[1] = now; st[4] = 1; return;
+    }
+    if (Game.Test.EffectSandbox.IsLoading || Game.Test.EffectSandbox.Context == null) return;
+    var c = Game.Test.EffectSandbox.Context;
+    if (st[4] == 1 && now - st[1] > 2.0)
+    {
+        Game.Test.EffectSandbox.SetBasicAttack(false);
+        Game.Test.EffectSandbox.ClearEnemies();
+        Game.Test.EffectSandbox.SpawnWave(1);
+        st[4] = 2; st[1] = now; st[3] = 0; st[2] = now + 0.6; return;
+    }
+    if (st[4] != 2) return;
+    { var ps = c.PlayerState; int ix = 0; foreach (var e in c.EnemyList) { if (e.Dead) continue; e.X = ps.X - 300f + (ix % 5) * 150f; e.Y = ps.Y - 600f - (ix / 5) * 120f; e.StunT = 1f; ix++; if (ix >= 10) break; } }
+    if (now > st[2] && st[3] < 22)
+    {
+        if (st[3] == 0) { var gm = Game.Core.GameManager.Instance; exec.Invoke(gm.ElpisMgr, new object[] { Game.Core.GameRoot.Instance.ElpisDataContainer.Get(ids[k]), 1f }); }
+        UnityEngine.ScreenCapture.CaptureScreenshot(dir + ids[k] + "_" + ((int)st[3]).ToString("00") + ".png");
+        st[3]++; st[2] = now + 0.15;
+        if (st[3] >= 22) st[4] = 3;
+    }
+};
+dom.SetData("qa_ult", cb);
+UnityEditor.EditorApplication.update += cb;
+return "ult on " + ids.Count;

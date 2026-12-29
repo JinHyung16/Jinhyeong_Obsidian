@@ -1,0 +1,89 @@
+var dom = System.AppDomain.CurrentDomain;
+var old = dom.GetData("qa_fall") as UnityEditor.EditorApplication.CallbackFunction;
+if (old != null) UnityEditor.EditorApplication.update -= old;
+var stat = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<float>>();
+dom.SetData("qa_fall_stat", stat);
+var track = new System.Collections.Generic.Dictionary<object, float[]>();
+var kinds = new System.Collections.Generic.Dictionary<object, string>();
+var prevRocks = new System.Collections.Generic.Dictionary<object, float[]>();
+var aimShown = new System.Collections.Generic.Dictionary<object, float>();
+var lf = new int[1]; var clock = new double[4]; var ctxRef = new object[1];
+System.Action<string, float> add = (k, v) => { System.Collections.Generic.List<float> l; if (stat.TryGetValue(k, out l) == false) { l = new System.Collections.Generic.List<float>(); stat[k] = l; } if (l.Count < 20000) l.Add(v); };
+UnityEditor.EditorApplication.CallbackFunction cb = null;
+cb = () =>
+{
+    if (UnityEngine.Application.isPlaying == false) { UnityEditor.EditorApplication.update -= cb; return; }
+    var c = Game.Core.GameManager.Instance.CombatMgr.Context;
+    if (c == null || c.Over || c.Run.Paused) return;
+    if (!object.ReferenceEquals(ctxRef[0], c)) { ctxRef[0] = c; track.Clear(); kinds.Clear(); aimShown.Clear(); prevRocks.Clear(); clock[0] = 0; clock[2] = -1; clock[3] = 0; }
+    int key = UnityEngine.Time.frameCount * 4096 + ((int?)dom.GetData("qa_sub") ?? 0) % 4096;
+    if (key == lf[0]) return; lf[0] = key;
+    clock[0] += System.Math.Min(UnityEngine.Time.deltaTime, 0.033f);
+    float now = (float)clock[0];
+    string stg = "S" + c.Field.Stage;
+    var ps = c.PlayerState; float top = c.Field.CamY - 1080f;
+    var ch = c.Field.Charge;
+    if (ch.Pending && clock[3] == 0) { clock[2] = now; clock[3] = 1; }
+    bool justSpawned = false;
+    if (ch.Pending == false && clock[3] == 1) { clock[3] = 0; justSpawned = true; }
+    var aims = c.Field.Meteor.Aims;
+    for (int i = 0; i < aims.Count; i++) { var a = aims[i]; if (a.Shown && a.Rock != null && aimShown.ContainsKey(a.Rock) == false) aimShown[a.Rock] = now; }
+    var alive = new System.Collections.Generic.HashSet<object>();
+    System.Action<object, string, float, float> see = (o, kind, y, warnAt) =>
+    {
+        alive.Add(o);
+        float[] t; if (track.TryGetValue(o, out t) == false) { t = new float[] { now, -1f, 0f, y, warnAt }; track[o] = t; kinds[o] = kind; add(stg + "|spawnDepth|" + kind, y - top); } kind = kinds[o];
+        if (t[1] < 0 && y >= top) t[1] = now;
+        if (t[2] == 0f && y >= ps.Y - 60f && y > t[3] + 120f)
+        {
+            t[2] = 1f;
+            add(stg + "|fromSpawn|" + kind, now - t[0]);
+            if (t[4] >= 0) add(stg + "|fromWarn|" + kind, now - t[4]);
+            else add(stg + "|noWarn|" + kind, now - t[0]);
+        }
+    };
+    for (int i = 0; i < c.Enemies.Count; i++)
+    {
+        var e = c.Enemies[i]; if (e.Dead || e.LegionBoss != null || e.Elite != null) continue;
+        string k = e.Type.ToString();
+        if (k != "SharpBird" && k != "Bomb") continue;
+        float w = -1f; if (track.ContainsKey(e) == false && justSpawned) w = (float)clock[2];
+        see(e, k, e.Y, w);
+    }
+    var curRocks = new System.Collections.Generic.Dictionary<object, float[]>();
+    for (int i = 0; i < c.Field.Terrain.Count; i++) { var rk0 = c.Field.Terrain[i]; if (rk0.Dead == false && rk0.Falling) curRocks[rk0] = new float[] { rk0.X, rk0.Y, rk0.R }; }
+    for (int i = 0; i < c.Field.Terrain.Count; i++)
+    {
+        var rk = c.Field.Terrain[i]; if (rk.Dead || rk.Falling == false) continue;
+        float w; bool aimed = aimShown.TryGetValue(rk, out w);
+        bool fromParent = false;
+        if (aimed == false && track.ContainsKey(rk) == false) foreach (var pv in prevRocks) { if (curRocks.ContainsKey(pv.Key)) continue; float dx = pv.Value[0] - rk.X, dy = pv.Value[1] - rk.Y; if (dx * dx + dy * dy < (pv.Value[2] * 1.5f + 40f) * (pv.Value[2] * 1.5f + 40f)) fromParent = true; }
+        string kind = (rk.Explosive ? "MeteorExplosive" : "Meteor") + (aimed ? "Aimed" : (fromParent ? "Piece" : "Free"));
+        if (track.ContainsKey(rk) == false) add(stg + "|imgMinusY|" + kind, rk.ImageY - rk.Y);
+        see(rk, kind, rk.Y, aimed ? w : -1f);
+    }
+    prevRocks = curRocks;
+    var rm = new System.Collections.Generic.List<object>(); foreach (var kv in track) if (alive.Contains(kv.Key) == false) rm.Add(kv.Key); foreach (var o in rm) { track.Remove(o); kinds.Remove(o); }
+    clock[1] += System.Math.Min(UnityEngine.Time.deltaTime, 0.033f); if (clock[1] < 0.1) return; clock[1] = 0;
+    var bodies = new System.Collections.Generic.List<Game.Combat.Enemy>();
+    for (int i = 0; i < c.Enemies.Count; i++) { var e = c.Enemies[i]; if (e.Dead || e.LegionBoss != null || e.Elite != null) continue; if (e.Y > ps.Y - 520f && e.Y < ps.Y) bodies.Add(e); }
+    var bands = new System.Collections.Generic.Dictionary<int, System.Collections.Generic.List<Game.Combat.Enemy>>();
+    foreach (var e in bodies) { int b = (int)System.Math.Floor((ps.Y - e.Y) / 80f); System.Collections.Generic.List<Game.Combat.Enemy> l; if (bands.TryGetValue(b, out l) == false) { l = new System.Collections.Generic.List<Game.Combat.Enemy>(); bands[b] = l; } l.Add(e); }
+    foreach (var kv in bands)
+    {
+        var l = kv.Value; if (l.Count < 2) continue;
+        l.Sort((a, b) => a.X.CompareTo(b.X));
+        for (int i = 0; i + 1 < l.Count; i++)
+        {
+            var a = l[i]; var b = l[i + 1];
+            string fa = a.FormationHold ? "hold" : "free", fb = b.FormationHold ? "hold" : "free";
+            string pair = a.Type + "-" + b.Type + "(" + fa + "," + fb + ")";
+            add(stg + "|gap|" + pair, b.X - a.X - a.R - b.R);
+            add(stg + "|centerDx|" + pair, b.X - a.X);
+            add(stg + "|radius|" + a.Type, a.R);
+        }
+    }
+};
+dom.SetData("qa_fall", cb);
+UnityEditor.EditorApplication.update += cb;
+return "fall3 on";

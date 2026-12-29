@@ -1,0 +1,36 @@
+var dom = System.AppDomain.CurrentDomain;
+var old = dom.GetData("qa_ss") as UnityEditor.EditorApplication.CallbackFunction;
+if (old != null) UnityEditor.EditorApplication.update -= old;
+var seen = new System.Collections.Generic.HashSet<Game.Combat.EnemyShot>();
+var tab = new System.Collections.Generic.Dictionary<string, int>();
+dom.SetData("qa_ss_tab", tab);
+UnityEditor.EditorApplication.CallbackFunction cb = null;
+cb = () =>
+{
+    if (UnityEngine.Application.isPlaying == false) { UnityEditor.EditorApplication.update -= cb; return; }
+    var gm = Game.Core.GameManager.Instance;
+    var c = gm.CombatMgr.Context;
+    if (c == null) return;
+    c.PlayerState.Hp = c.PlayerState.MaxHp;
+    var mg = Game.UIFramework.BaseManagement.Get<Game.UI.CombatManagement>();
+    var aug = c.Augment;
+    if (aug.Branching != Game.AugmentKindType.None && aug.Choices.Count > 0) { ((Game.UI.LevelUpPopup.IListener)mg).OnPickAugment(0); return; }
+    if (aug.SupplyPending && aug.SupplyChoices.Count > 0) { ((Game.UI.SupplyPopup.IListener)mg).OnConfirmSupply(); return; }
+    if (aug.PendingLevels > 0 && aug.Choices.Count > 0) { ((Game.UI.LevelUpPopup.IListener)mg).OnPickAugment(0); return; }
+    if (c.Over) { dom.SetData("qa_ss_over", "over cleared " + c.Run.Cleared + " stage " + c.Field.Stage); }
+    bool legion = false; for (int q = 0; q < c.Enemies.Count; q++) if (c.Enemies[q].Dead == false && c.Enemies[q].LegionBoss != null) legion = true;
+    var now = new System.Collections.Generic.HashSet<Game.Combat.EnemyShot>();
+    for (int i = 0; i < c.EnemyShots.Count; i++) if (c.EnemyShots[i].Removed == false) now.Add(c.EnemyShots[i]);
+    foreach (var s in now)
+    {
+        if (seen.Contains(s)) continue;
+        string tier = s.FromBoss ? (legion ? "LEGION" : "DIVISION") : (s.Boss ? "BOSSFLAG" : "SOLDIER");
+        float diam = 2f * s.R; string branch = string.IsNullOrEmpty(s.ArtPath) ? "sprite" : "art";
+        string key = tier + "\t" + s.Sprite + "\t" + (s.ArtPath ?? "") + "\t" + branch + "\tR " + s.R.ToString("F1") + "\tdiam " + diam.ToString("F0") + "\tstage " + c.Field.Stage;
+        int n; tab.TryGetValue(key, out n); tab[key] = n + 1;
+    }
+    seen.Clear(); foreach (var s in now) seen.Add(s);
+};
+dom.SetData("qa_ss", cb);
+UnityEditor.EditorApplication.update += cb;
+return "on";

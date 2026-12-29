@@ -1,0 +1,12 @@
+var dom = System.AppDomain.CurrentDomain;
+try { System.Diagnostics.Process.GetCurrentProcess().PriorityClass = System.Diagnostics.ProcessPriorityClass.BelowNormal; } catch {}
+UnityEngine.Application.targetFrameRate = (int?)dom.GetData("qa_fps") ?? 24;
+var saved = dom.GetData("qa_cams") as System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<UnityEngine.Camera, int>>;
+if (saved == null)
+{
+    saved = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<UnityEngine.Camera, int>>();
+    int ui = 1 << UnityEngine.LayerMask.NameToLayer("UI");
+    foreach (var cam in UnityEngine.Camera.allCameras) { saved.Add(new System.Collections.Generic.KeyValuePair<UnityEngine.Camera, int>(cam, cam.cullingMask)); if (dom.GetData("qa_blind") != null) cam.cullingMask = ui; }
+    dom.SetData("qa_cams", saved);
+}
+return "light on: priority BelowNormal, fps " + UnityEngine.Application.targetFrameRate + ", cams " + saved.Count + ", blind " + (dom.GetData("qa_blind") != null);

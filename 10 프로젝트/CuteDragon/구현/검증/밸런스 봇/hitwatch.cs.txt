@@ -1,0 +1,41 @@
+var dom = System.AppDomain.CurrentDomain;
+var old = dom.GetData("qa_hit") as UnityEditor.EditorApplication.CallbackFunction;
+if (old != null) UnityEditor.EditorApplication.update -= old;
+var agg = dom.GetData("qa_hit_agg") as System.Collections.Generic.Dictionary<string, double[]>;
+if (agg == null) { agg = new System.Collections.Generic.Dictionary<string, double[]>(); dom.SetData("qa_hit_agg", agg); }
+var track = new System.Collections.Generic.Dictionary<Game.Combat.Projectile, object[]>();
+var lf = new int[1]; var ctxRef = new object[1];
+UnityEditor.EditorApplication.CallbackFunction cb = null;
+cb = () =>
+{
+    if (UnityEngine.Application.isPlaying == false) { UnityEditor.EditorApplication.update -= cb; return; }
+    var c = Game.Core.GameManager.Instance.CombatMgr.Context;
+    if (c == null) { track.Clear(); return; }
+    if (!object.ReferenceEquals(ctxRef[0], c)) { ctxRef[0] = c; track.Clear(); }
+    if ((UnityEngine.Time.frameCount * 4096 + ((int?)System.AppDomain.CurrentDomain.GetData("qa_sub") ?? 0) % 4096) == lf[0]) return; lf[0] = (UnityEngine.Time.frameCount * 4096 + ((int?)System.AppDomain.CurrentDomain.GetData("qa_sub") ?? 0) % 4096);
+    string job = (string)dom.GetData("qa_job") ?? "none";
+    var live = new System.Collections.Generic.HashSet<Game.Combat.Projectile>();
+    for (int i = 0; i < c.Projectiles.Count; i++)
+    {
+        var p = c.Projectiles[i];
+        live.Add(p);
+        object[] t;
+        if (track.TryGetValue(p, out t) == false) { t = new object[] { p.Shot != null ? (p.Shot.Source ?? "skill?") : (p.Side ? "side" : "main"), 0, p.Y, p.Pierce, p.Shot }; track[p] = t; }
+        t[2] = p.Y; t[3] = System.Math.Min((int)t[3], p.Pierce); if (p.Shot != null) t[1] = p.Shot.Hits;
+        if (p.Shot != null && !object.ReferenceEquals(t[4], p.Shot)) { t[0] = p.Shot.Source ?? "skill?"; t[4] = p.Shot; }
+    }
+    var gone = new System.Collections.Generic.List<Game.Combat.Projectile>();
+    foreach (var kv in track) if (live.Contains(kv.Key) == false) gone.Add(kv.Key);
+    foreach (var p in gone)
+    {
+        var t = track[p]; track.Remove(p);
+        var key = job + "\t" + (string)t[0];
+        double[] a; if (agg.TryGetValue(key, out a) == false) { a = new double[4]; agg[key] = a; }
+        a[0] += 1;
+        bool hit = t[4] != null ? (int)t[1] > 0 : (float)t[2] > c.Field.CamY - 1050f;
+        if (hit) a[1] += 1;
+    }
+};
+dom.SetData("qa_hit", cb);
+UnityEditor.EditorApplication.update += cb;
+return "hit on";

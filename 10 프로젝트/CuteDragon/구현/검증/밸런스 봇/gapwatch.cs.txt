@@ -1,0 +1,70 @@
+var dom = System.AppDomain.CurrentDomain;
+var old = dom.GetData("qa_gap") as UnityEditor.EditorApplication.CallbackFunction;
+if (old != null) UnityEditor.EditorApplication.update -= old;
+var stats = dom.GetData("qa_gap_stats") as System.Collections.Generic.Dictionary<string, double[]>;
+if (stats == null) { stats = new System.Collections.Generic.Dictionary<string, double[]>(); dom.SetData("qa_gap_stats", stats); }
+float bodyW = 62f;
+var lf = new int[1]; var tick = new double[1];
+UnityEditor.EditorApplication.CallbackFunction cb = null;
+System.Func<Game.Combat.EnemyShot, bool, float> vis = (s, fromBoss) => s.R;
+cb = () =>
+{
+    if (UnityEngine.Application.isPlaying == false) { UnityEditor.EditorApplication.update -= cb; return; }
+    var c = Game.Core.GameManager.Instance.CombatMgr.Context;
+    if (c == null || c.Over || c.Run.Paused) return;
+    if ((UnityEngine.Time.frameCount * 4096 + ((int?)System.AppDomain.CurrentDomain.GetData("qa_sub") ?? 0) % 4096) == lf[0]) return; lf[0] = (UnityEngine.Time.frameCount * 4096 + ((int?)System.AppDomain.CurrentDomain.GetData("qa_sub") ?? 0) % 4096);
+    tick[0] += System.Math.Min(UnityEngine.Time.deltaTime, 0.033f);
+    if (tick[0] < 0.1) return; tick[0] = 0;
+    string boss = null;
+    for (int i = 0; i < c.Enemies.Count; i++)
+    {
+        var e = c.Enemies[i]; if (e.Dead) continue;
+        if (e.LegionBoss != null) { boss = "L" + c.Field.Stage + "_v" + e.LegionBoss.Variant; break; }
+        if (e.Elite != null && e.Elite.Row != null) boss = "D" + c.Field.Stage + "_" + e.Elite.Row.Id;
+    }
+    if (boss == null) return;
+    var ps = c.PlayerState; float er = Game.Combat.CombatCollision.ElpisRadius(c);
+    var bands = new System.Collections.Generic.Dictionary<int, System.Collections.Generic.List<Game.Combat.EnemyShot>>();
+    for (int i = 0; i < c.EnemyShots.Count; i++)
+    {
+        var s = c.EnemyShots[i];
+        if (s.Removed || s.FromBoss == false) continue;
+        if (s.Y < ps.Y - 600f || s.Y > ps.Y + 20f) continue;
+        if (System.Math.Abs(s.X - c.Field.CamX) > 620f) continue;
+        int b = (int)System.Math.Floor((s.Y - ps.Y) / 50f);
+        System.Collections.Generic.List<Game.Combat.EnemyShot> l;
+        if (bands.TryGetValue(b, out l) == false) { l = new System.Collections.Generic.List<Game.Combat.EnemyShot>(); bands[b] = l; }
+        l.Add(s);
+    }
+    float left = c.Field.CamX - 540f, right = c.Field.CamX + 540f;
+    foreach (var kv in bands)
+    {
+        var l = kv.Value; if (l.Count < 3) continue;
+        l.Sort((a, b2) => a.X.CompareTo(b2.X));
+        float maxHit = 0f, maxVis = 0f, minHit = float.MaxValue, minVis = float.MaxValue;
+        for (int i = 0; i + 1 < l.Count; i++)
+        {
+            float dx = l[i + 1].X - l[i].X;
+            float gh = dx - l[i].R - l[i + 1].R;
+            float gv = dx - vis(l[i], true) - vis(l[i + 1], true);
+            if (gh > maxHit) maxHit = gh; if (gv > maxVis) maxVis = gv;
+            if (gh < minHit) minHit = gh; if (gv < minVis) minVis = gv;
+        }
+        float edgeL = l[0].X - l[0].R - left, edgeR = right - l[l.Count - 1].X - l[l.Count - 1].R;
+        bool wall = l[l.Count - 1].X - l[0].X > 800f;
+        double[] arr;
+        if (stats.TryGetValue(boss, out arr) == false) { arr = new double[12]; stats[boss] = arr; }
+        arr[0] += 1;
+        if (wall) arr[1] += 1;
+        if (wall && maxHit >= 2f * er) arr[2] += 1;
+        if (wall && maxVis >= bodyW) arr[3] += 1;
+        if (wall) { arr[4] += maxHit; arr[5] += maxVis; }
+        arr[6] += l.Count; arr[7] = er;
+        if (wall && maxHit < 2f * er) arr[8] += 1;
+        if (minVis < 0) arr[9] += 1;
+        if (wall && maxVis < bodyW && maxHit >= 2f * er) arr[10] += 1;
+    }
+};
+dom.SetData("qa_gap", cb);
+UnityEditor.EditorApplication.update += cb;
+return "gap on";

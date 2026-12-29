@@ -1,0 +1,140 @@
+var dom = System.AppDomain.CurrentDomain;
+var old = dom.GetData("qa_g4") as UnityEditor.EditorApplication.CallbackFunction;
+if (old != null) UnityEditor.EditorApplication.update -= old;
+var log = new System.Collections.Generic.List<string>();
+dom.SetData("qa_g4_log", log);
+var gm = Game.Core.GameManager.Instance;
+var root = Game.Core.GameRoot.Instance;
+var save = gm.SaveMgr.Data;
+gm.ElpisMgr.SetSandboxElpis(0);
+var squad = new System.Collections.Generic.List<int>(gm.ElpisMgr.Squad(0));
+int lv = 1;
+foreach (var id in squad) { save.ElpisIdDict[id] = 2; save.IdElpisLevelDict[id] = 1; }
+save.PartTypeEquipmentLevelDict.Clear();
+save.SpiritEquippedArray = new int[2];
+Game.Core.GameEvents.RaiseStatsInvalidated();
+var target = root.StageDataContainer.GetByNumber(50).RecommendedCombatPower * root.DifficultyDataContainer.AllValueList[0].HpMultiplier * 1.4;
+int maxE = Game.System.EquipmentManager.MaxLevel;
+var parts = (Game.EquipmentPartType[])System.Enum.GetValues(typeof(Game.EquipmentPartType));
+int step = 0; int eq = 0;
+while (gm.StatMgr.CombatPower() < target && step < 20000)
+{
+    int cap = gm.ElpisMgr.LevelCapOf(squad[0]);
+    if (lv < cap && step % 2 == 0) { lv++; foreach (var id in squad) save.IdElpisLevelDict[id] = lv; }
+    else
+    {
+        var part = parts[eq % parts.Length]; eq++;
+        int pl; save.PartTypeEquipmentLevelDict.TryGetValue(part, out pl);
+        if (pl >= maxE && lv >= cap) break;
+        if (pl < maxE) save.PartTypeEquipmentLevelDict[part] = pl + 1;
+    }
+    Game.Core.GameEvents.RaiseStatsInvalidated();
+    step++;
+}
+var cpLine = " cp " + gm.StatMgr.CombatPower().ToString("F0") + "/" + target.ToString("F0") + " lv " + lv + " equip " + eq + " skillLv " + string.Join(",", new System.Collections.Generic.List<string>(System.Linq.Enumerable.Select(save.KindTypeSkillCardLevelDict, kv => kv.Key + ":" + kv.Value)).ToArray());
+var excl = new System.Collections.Generic.List<Game.AugmentKindType>();
+foreach (var id in squad) excl.Add(Game.System.ExclusiveWeapons.SkillOf(id));
+var common = root.AugmentDataContainer.BySkill(8).AugmentKindType;
+log.Add("SQUAD " + string.Join(",", squad.ConvertAll(x => x.ToString()).ToArray()) + " lv " + lv + " excl " + string.Join(",", excl.ConvertAll(x => x.ToString()).ToArray()) + " common " + common + cpLine);
+var S = "S"; var U = "U"; var B = "B";
+var decks = new System.Collections.Generic.List<string[]>();
+decks.Add(new string[] { "base" });
+decks.Add(new string[] { "mainAll", "C3", "Strength", "MainGun", "Heartbeat" });
+decks.Add(new string[] { "mainBasic", "Strength", "MainGun", "Heartbeat", "SubStrength", "SubStrength", "SubStrength" });
+decks.Add(new string[] { "oneSide", "C3", "LeftStrength", "LeftStrength", "LeftStrength" });
+decks.Add(new string[] { "even", "C2", "Strength", "MainGun", "SubStrength", "SubHeartbeat" });
+decks.Add(new string[] { "evenNoHB", "C2", "Strength", "MainGun", "SubStrength" });
+var cfgs = new System.Collections.Generic.List<int[]>();
+var setNames = new string[] { "B", "A", "C" };
+var setVals = new float[][] { new float[] { 0.34f, 0.25f, 0.24f }, new float[] { 0.33f, 0.245f, 0.24f }, new float[] { 0.36f, 0.26f, 0.23f } };
+var setKinds = new Game.AugmentKindType[] { Game.AugmentKindType.SubStrength, Game.AugmentKindType.Strength, Game.AugmentKindType.Heartbeat, Game.AugmentKindType.SubHeartbeat };
+var setTypes = new Game.AugmentValueType[] { Game.AugmentValueType.DamageBonus, Game.AugmentValueType.DamageBonus, Game.AugmentValueType.AttackSpeed, Game.AugmentValueType.AttackSpeed };
+var baseProp = typeof(Game.DataLoader.AugmentValueData).GetProperty("BaseValue");
+var stageProp = typeof(Game.DataLoader.AugmentValueData).GetProperty("StageValue");
+System.Func<int, string> applySet = (si) =>
+{
+    var v = setVals[si];
+    var vals = new float[] { v[0], v[1], v[1], v[2] };
+    var outS = setNames[si] + ":";
+    for (int k = 0; k < setKinds.Length; k++)
+    {
+        var row = root.AugmentValueDataContainer.Get(setKinds[k], setTypes[k]);
+        baseProp.SetValue(row, vals[k], null);
+        stageProp.SetValue(row, vals[k], null);
+        outS += " " + setKinds[k] + "=" + row.BaseValue + "/" + row.StageValue;
+    }
+    return outS;
+};
+for (int si = 0; si < setNames.Length; si++) for (int rep = 0; rep < 6; rep++) for (int d = 0; d < decks.Count; d++) for (int sc = 0; sc < 2; sc++) cfgs.Add(new int[] { d, sc, si });
+var st = new double[8]; st[0] = -1; st[5] = 0;
+var snap = new System.Collections.Generic.Dictionary<string, double>();
+var fin = typeof(Game.UI.DialogueWindow).GetMethod("Finish", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+var bf = typeof(Game.Combat.DamageLog).GetField("_sourceDict", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+System.Func<string, string> esc = s => { var b = new System.Text.StringBuilder(); foreach (var ch in s) { if (ch == ' ') continue; if (ch < 128) b.Append(ch); else b.Append("U" + ((int)ch).ToString("x4")); } return b.ToString(); };
+System.Action<Game.Combat.CombatContext, Game.AugmentKindType, int> grow = (c, k, n) =>
+{
+    if (Game.Combat.CombatAugments.Has(c, k) == false) Game.Combat.CombatAugments.Grant(c, Game.Combat.AugmentChoice.Of(Game.Combat.AugmentChoiceType.Skill, k));
+    if (n >= 2) { var ups = root.SkillUpgradeDataContainer.GetSkill(k); Game.Combat.CombatAugments.Grant(c, Game.Combat.AugmentChoice.OfUpgrade(k, ups[0].Id)); }
+    if (n >= 3) { var bts = root.SkillBreakthroughDataContainer.GetSkill(k); Game.Combat.CombatAugments.Grant(c, Game.Combat.AugmentChoice.OfBranch(k, bts[0].Id)); }
+};
+UnityEditor.EditorApplication.CallbackFunction cb = null;
+cb = () =>
+{
+    if (UnityEngine.Application.isPlaying == false) { UnityEditor.EditorApplication.update -= cb; return; }
+    { var g = UnityEngine.Time.frameCount * 4096.0 + (((int?)dom.GetData("qa_sub") ?? 0) % 4096); if (g == st[3]) return; st[3] = g; }
+    if (Game.Test.EffectSandbox.IsLoading) return;
+    var c = Game.Test.EffectSandbox.Context;
+    if (c == null || Game.Test.EffectSandbox.IsRunning == false) return;
+    c.PlayerState.Hp = c.PlayerState.MaxHp;
+    { var dw = UnityEngine.Object.FindFirstObjectByType<Game.UI.DialogueWindow>(); if (dw != null && dw.gameObject.activeInHierarchy) fin.Invoke(dw, null); }
+    int idx = (int)st[0];
+    if (st[5] == 1)
+    {
+        st[5] = 0;
+        var deck = decks[cfgs[idx][0]];
+        if (idx == 0 || cfgs[idx - 1][2] != cfgs[idx][2]) log.Add("SET\t" + applySet(cfgs[idx][2]));
+        c.Augment.NextExperience = 0d;
+        foreach (var k in excl) grow(c, k, 3);
+        for (int i = 1; i < deck.Length; i++)
+        {
+            if (deck[i] == "C3") grow(c, common, 3);
+            else if (deck[i] == "C2") grow(c, common, 2);
+            else Game.Combat.CombatAugments.Grant(c, Game.Combat.AugmentChoice.Of(Game.Combat.AugmentChoiceType.Stat, (Game.AugmentKindType)System.Enum.Parse(typeof(Game.AugmentKindType), deck[i])));
+        }
+        c.Augment.Branching = Game.AugmentKindType.None; c.Augment.ChoiceList.Clear(); c.Augment.BreakthroughWaitingList.Clear();
+        Game.Combat.CombatAugmentStats.Refresh(c);
+        Game.Test.EffectSandbox.ClearEnemies();
+        ((System.Collections.Generic.Dictionary<string, double>)bf.GetValue(c.DamageLog)).Clear();
+        if (cfgs[idx][1] == 1) Game.Test.EffectSandbox.SpawnLegion(1); else Game.Test.EffectSandbox.SpawnWave(3);
+        st[1] = c.Time; st[2] = -1;
+        log.Add(string.Format("START\t{0}\t{1}\tsubs {2}\tscale {3}\tout {4:F2}/{5:F2}", deck[0], cfgs[idx][1] == 1 ? "legion" : "wave", c.SubList.Count, string.Join(",", new System.Collections.Generic.List<float>(c.SquadScaleDict.Values).ConvertAll(x => x.ToString("F2")).ToArray()), c.SquadStats.OutgoingArray[0], c.SquadStats.OutgoingArray[1]));
+        return;
+    }
+    var now = (double)c.Time;
+    int alive = 0;
+    for (int i = 0; i < c.EnemyList.Count; i++)
+    {
+        var e = c.EnemyList[i]; if (e.Dead) continue; alive++;
+        e.MaxHp = 1e9f; e.Hp = 1e9f;
+        if (e.LegionBoss != null) { if (e.Y < c.Field.CamY - 620f) e.Y = c.Field.CamY - 620f; }
+        else { if (e.Y < c.Field.CamY - 950f) e.Y = c.Field.CamY - 950f; if (e.Y > c.Field.CamY + 100f) e.Y = c.Field.CamY - 900f; }
+    }
+    var t = idx < 0 ? 999 : now - st[1];
+    if (idx >= 0 && alive == 0) { if (cfgs[idx][1] == 1) Game.Test.EffectSandbox.SpawnLegion(1); else Game.Test.EffectSandbox.SpawnWave(3); }
+    if (idx >= 0 && t >= 4.0 && st[2] < 0) { snap.Clear(); foreach (var kv in (System.Collections.Generic.Dictionary<string, double>)bf.GetValue(c.DamageLog)) snap[kv.Key] = kv.Value; st[2] = 1; st[6] = now; }
+    if (t < 16.0) return;
+    if (idx >= 0)
+    {
+        var sb = new System.Text.StringBuilder(); double sum = 0;
+        foreach (var kv in (System.Collections.Generic.Dictionary<string, double>)bf.GetValue(c.DamageLog)) { double p; snap.TryGetValue(kv.Key, out p); var d = kv.Value - p; if (d <= 0) continue; sum += d; sb.Append(esc(kv.Key) + "=" + (d * 12.0 / (now - st[6])).ToString("F0") + " "); }
+        log.Add(string.Format("CFG\t{0}\t{1}\tdps {2:F1}\tenemies {3}\t{4}", setNames[cfgs[idx][2]] + "_" + decks[cfgs[idx][0]][0], cfgs[idx][1] == 1 ? "legion" : "wave", sum / (now - st[6]), alive, sb));
+    }
+    idx++;
+    if (idx >= cfgs.Count) { log.Add("DONE"); System.IO.File.WriteAllText(@"C:\Users\user\AppData\Local\Temp\claude\f9968d74530238cb\04e67632-3fd0-400e-b64a-0c7066a04062\scratchpad\bal\g4sets.log", string.Join("\n", log.ToArray())); applySet(0); dom.SetData("qa_g4", null); UnityEditor.EditorApplication.update -= cb; return; }
+    st[0] = idx; st[5] = 1;
+    Game.Test.EffectSandbox.Start(50, 0, false, false);
+};
+dom.SetData("qa_g4", cb);
+UnityEditor.EditorApplication.update += cb;
+UnityEngine.Application.runInBackground = true;
+return "g4 on cfgs " + cfgs.Count + " / " + Game.Test.EffectSandbox.Start(50, 0, false, false);

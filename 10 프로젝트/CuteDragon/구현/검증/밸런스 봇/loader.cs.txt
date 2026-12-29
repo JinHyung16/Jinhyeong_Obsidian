@@ -1,0 +1,22 @@
+var dir = @"C:\Users\user\AppData\Local\Temp\claude\C--Project-DragonShooting\215b2d8e-b2c3-4e92-90fe-9fab57fee033\scratchpad\bal\";
+System.Reflection.Assembly sysAsm = null;
+foreach (var a in System.AppDomain.CurrentDomain.GetAssemblies()) if (a.GetName().Name == "System") { sysAsm = a; break; }
+var prov = System.Activator.CreateInstance(sysAsm.GetType("Microsoft.CSharp.CSharpCodeProvider"));
+var refs = new System.Collections.Generic.List<string>();
+foreach (var a in System.AppDomain.CurrentDomain.GetAssemblies()) { var n = a.GetName().Name; if (n=="Assembly-CSharp"||n=="UnityEngine"||n=="UnityEngine.CoreModule"||n=="UnityEditor"||n=="UnityEditor.CoreModule"||n=="netstandard"||n=="System.Core"||n=="System") { try { refs.Add(a.Location); } catch {} } }
+var cpType = sysAsm.GetType("System.CodeDom.Compiler.CompilerParameters");
+var res = "";
+foreach (var f in FILES) {
+  var body = System.IO.File.ReadAllText(dir + f + ".cs.txt");
+  var src = "public static class QaRun_" + f + " { public static string Run() { " + body + " } }";
+  var p = System.Activator.CreateInstance(cpType, new object[]{ refs.ToArray() });
+  cpType.GetProperty("GenerateInMemory").SetValue(p, true, null);
+  var r = prov.GetType().GetMethod("CompileAssemblyFromSource", new System.Type[]{ cpType, typeof(string[]) }).Invoke(prov, new object[]{ p, new string[]{ src } });
+  var errs = (System.Collections.IEnumerable)r.GetType().GetProperty("Errors").GetValue(r, null);
+  var bad = "";
+  foreach (var e in errs) { var w = (bool)e.GetType().GetProperty("IsWarning").GetValue(e, null); if (!w) bad += f + " L" + e.GetType().GetProperty("Line").GetValue(e, null) + ": " + e.GetType().GetProperty("ErrorText").GetValue(e, null) + "\n"; }
+  if (bad.Length > 0) { res += bad; continue; }
+  var asm = (System.Reflection.Assembly)r.GetType().GetProperty("CompiledAssembly").GetValue(r, null);
+  res += f + ": " + asm.GetType("QaRun_" + f).GetMethod("Run").Invoke(null, null) + "\n";
+}
+return res;
