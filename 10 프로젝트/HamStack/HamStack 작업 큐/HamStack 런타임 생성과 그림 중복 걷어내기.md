@@ -21,7 +21,7 @@ tags:
 | 최적화 넷 | 미측정: 프로파일러로 프레임당 할당, 풀링, 중앙 틱(창 틱은 이미 중앙) |
 | Resources 중복 | **해결(2026-12-21)**: 그림을 `Assets/Resources/Art` → `Assets/Art/Sprites` 로 옮기고, 폴더마다 그림 목록 에셋(`Resources/ArtBooks/*.asset` 40개, 메뉴 `HamStack/Build Art Books`)이 스프라이트를 직접 참조하도록 `ArtLibrary` 를 바꿈. 안드로이드 빌드 리포트: 원본 텍스처 3947개(378MB) → 18개(2.7MB), apk 105MB → 67MB. 남은 18개는 머티리얼이 직접 쓰는 파티클 텍스처. 홈 정보 JSON 은 `Resources/GameData/HomeInfo.json`. 새 그림을 넣으면 `Build Art Books` 를 다시 돌려야 함 |
 
-- 첫 화면·로딩 연출은 코드 계산을 걷어내고 애니메이션 클립으로 옮김(`Assets/Animations/UI`: Title.controller(Intro→Idle), Loading_Fade.controller(In→Hold→Out), Loading_Run.controller). 클립은 메뉴 `HamStack/Author Title Loading Anim` 이 굽는다. 로딩의 시간·속도·문구는 `Assets/Scriptables/UI/LoadingStyle.asset`. 창 코드는 상태를 읽고 부를 뿐. **Play 에서 눈으로 확인은 미완**(다른 세션이 같은 에디터로 판 화면을 돌리는 중이라 충돌).
+- 첫 화면·로딩 연출은 코드 계산을 걷어내고 애니메이션 클립으로 옮김(`Assets/Animations/UI`: Title.controller(Intro→Idle), Loading_Fade.controller(In→Hold→Out), Loading_Run.controller). 클립은 메뉴 `HamStack/Author Title Loading Anim` 이 굽는다. 로딩의 시간·속도·문구는 `Assets/Scriptables/UI/LoadingStyle.asset`. 창 코드는 상태를 읽고 부를 뿐. 그때는 다른 세션이 에디터를 쓰고 있어 눈으로 못 봤다. 지금 상태는 [[HamStack 영역별 상태]].
 
 ## 코드로 조립하던 UI 도우미 정리
 

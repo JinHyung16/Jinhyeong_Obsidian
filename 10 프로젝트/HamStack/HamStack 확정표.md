@@ -31,10 +31,10 @@ tags:
 | 10 | UI 프레임워크·데이터 구조 | CuteDragon 에서 가져온다 | **2026-12-20 정정.** 처음에 「최소 세트(uGUI)」로 적고 직접 짰던 것이 어긋났다. CuteDragon 의 `UIFramework`, `DataLoader/Base`, `Game/Core`, Manager/Management 를 가져온다. 순서는 [[HamStack 프레임워크 이식 계획]] |
 | 10-d | 이름과 씬 구성 | CuteDragon 이름, `Main` 계층 | `XxxWindow`·`XxxPopup`·`XxxPanel`, 씬은 CameraRoot/EventSystem/GameInitialize/Obj_Root/UI_Root. 첫 화면은 UI_Root 아래 프리팹으로 미리 올림 |
 | 10-b | 프리팹 주인 | 프리팹이 주인 | 기본값 유지. 빌더는 없는 프리팹만 굽는다 |
-| 10-c | 로드 방식 | UI = Resources, 그 밖 = Addressables | Resources 로 통일 (Addressables 패키지가 아직 없고 에셋이 작다). 의도된 차이 후보: 사람 확인 필요 |
+| 10-c | 로드 방식 | UI = Resources, 그 밖 = Addressables | 창과 데이터는 Resources. 그림은 2026-12-21 에 `Assets/Art/Sprites` 로 옮기고 `Resources/ArtBooks` 의 목록 에셋이 가리킨다. Addressables 는 안 쓴다 (패키지가 없고 에셋이 작다). 의도된 차이 후보: 사람 확인 필요 |
 | 11 | 수치 정답지 | 원본 `solve()` 로 1000판 전수 풀이 가능 여부·최단 수를 정답지로 | 원본 `solve()` 를 Node 로 돌려 판마다 최단 해 길이를 정답지로 (`HamStack_Verify/expected.json`, 2026-12-28 지움) |
 | 11-b | 채록 범위 | 1000판 전부 (판 한 줄이 데이터라 전수 가능) | 1000판 전부 (사용자 「한 판 코어는 1000판 전부 원본과 같게」) |
-| 12 | 합격 기준 | 퀄리티 동일, 규칙은 원본과 diff 0 | 규칙: 1000/1000 판에서 풀이 가능 여부·최단 해 길이가 원본과 같다. 겉: 퀄리티 동일(눈 확인). 범위는 전부(100%) 목표, 완료 선언은 QA 뒤 |
+| 12 | 합격 기준 | 퀄리티 동일, 규칙은 원본과 diff 0 | 규칙: 1000/1000 판에서 풀이 가능 여부·최단 해 길이가 원본과 같다. 원본 판 데이터로 잰 기준이고, 2026-12-22 에 고친 437판은 [[HamStack 판 다양화]] 를 따른다. 겉: 퀄리티 동일(눈 확인). 범위는 전부(100%) 목표, 완료 선언은 QA 뒤 |
 | 13 | 가용 도구 | Unity MCP, 에디터 러너, Browser | Node 24, dotnet 10, Python 3.12, 내장 Browser 있음. UnityMCP(CoplayDev)를 이 프로젝트에만 설치함, 방법은 공용 규칙 [[UnityMCP 를 프로젝트에 깔고 연결하기]]. 이 세션엔 도구로 안 보여 `HamStack_Verify/mcp.py`(2026-12-28 지움)로 `127.0.0.1:8080` 을 직접 호출. 에디터는 사용자가 열어 둔 상태 |
 
 ## 빌드 식별자

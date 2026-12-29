@@ -24,7 +24,8 @@ tags:
 | 계정·상점 | 프로필, 상점 구매(시작 꾸러미 +1000골드·도구, 광고 제거) 한 번짜리 막기, 데이터 초기화 두 번 누르기(구매는 보존), 재시작 뒤 저장 유지 |
 
 - 프로필 창 카드 높이를 400→420 으로 키움(버튼 줄과 초기화 문구가 겹쳐 보이던 것).
-- `LobbyWindow`·`PlayWindow` 는 위에 창이 얹혀도 계속 틱(`_tickWhenCovered`), ESC/뒤로 가기는 판에서 집으로.
+- `LobbyWindow` 는 위에 창이 얹혀도 계속 틱(`_tickWhenCovered`). `PlayWindow` 는 지금 꺼져 있다. [[HamStack 창과 프리팹]]
+- ESC/뒤로 가기는 판에서 집으로.
 - 설정값 28개(Config 시트) 중 `LevelBase`·`LevelStep`·`EnergyMaxBase` 는 지갑 레벨/최대 행동력 공식에 쓰임.
 
 ## 그때 못 한 것
