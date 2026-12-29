@@ -36,7 +36,7 @@ AGENTS.md                      볼트 공통 규칙
 | 폴더 | 내용 |
 |---|---|
 | [00 장르](00%20장르/장르%20입구%20지도.md) | 장르별 입구. 만든 게임과 관련 지식 링크만 둡니다 |
-| `10 프로젝트` | 게임별 문서. [SlayerDog](10%20프로젝트/SlayerDog/SlayerDog%20기획서.md), [Dogfight](10%20프로젝트/Dogfight/Dogfight.md), [CuteDragon](10%20프로젝트/CuteDragon/CuteDragon.md), [RollBall](10%20프로젝트/RollBall/RollBall%20기획.md) |
+| `10 프로젝트` | 게임별 문서. [SlayerDog](10%20프로젝트/SlayerDog/SlayerDog%20기획서.md), [HamStack](10%20프로젝트/HamStack/HamStack%20기획.md), [ChickenHero](10%20프로젝트/ChickenHero/ChickenHero%20기획.md), [CuteDragon](10%20프로젝트/CuteDragon/CuteDragon.md), [RollBall](10%20프로젝트/RollBall/RollBall%20기획.md) |
 | [20 skills](20%20skills/_skills%20지도.md) | 게임을 넘어 쓰는 방법 |
 
 `20 skills` 는 Unity, Unreal, HtmlToUnity, 장르, 작업으로 나눕니다.
