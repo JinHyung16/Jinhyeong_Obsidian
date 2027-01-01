@@ -19,6 +19,7 @@ tags:
 | `Author Play Anim` | 판 연출 클립을 굽는다 | 판 연출 수치를 고친 뒤 | 된다. 클립을 덮어쓴다 |
 | `Author Title Loading Anim` | 첫 화면, 로딩 클립을 굽는다 | 그 연출 수치를 고친 뒤 | 된다. 클립을 덮어쓴다 |
 | `Bake Common Art` | 원, 둥근 네모, 고리, 아이콘을 PNG 로 굽는다 | 공용 모양을 고친 뒤 | 된다 |
+| `Author Meta UI` | 출석·랭킹 팝업과 로비·판 화면의 판 밖 콘텐츠 자리를 만든다 | `Author UI Prefabs` 가 함께 부른다 | 된다. 이미 만든 것은 안 건드린다 |
 | `Build Atlases` | 아틀라스 39개를 만든다 | 그림 폴더를 더한 뒤 | 된다 |
 | `Build Art Books` | 폴더마다 그림 목록 에셋을 만든다 | 그림을 넣거나 뺀 뒤. 안 누르면 새 그림이 안 나온다 | 된다 |
 | `Sheet/1 Sign in`, `2 Push all default tables`, `3 Pull all tables` | 시트 로그인, 올리기, 받기 | [[HamStack 데이터 표와 시트]] | 된다 |
